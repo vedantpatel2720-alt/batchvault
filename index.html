@@ -1,0 +1,2125 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>BatchVault — Private Video Portal</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace'],
+          },
+          colors: {
+            bv: {
+              bg: 'var(--bv-bg)',
+              card: 'var(--bv-card)',
+              card2: 'var(--bv-card2)',
+              border: 'var(--bv-border)',
+              text: 'var(--bv-text)',
+              muted: 'var(--bv-muted)',
+              indigo: '#6366f1',
+              gold: '#f59e0b',
+              amber: '#fbbf24',
+              emerald: '#10b981',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    :root {
+      --bv-bg: #f1f5f9;
+      --bv-card: #ffffff;
+      --bv-card2: #f8fafc;
+      --bv-border: #e2e8f0;
+      --bv-text: #0f172a;
+      --bv-muted: #64748b;
+    }
+    html.dark {
+      --bv-bg: #0b0d14;
+      --bv-card: #131722;
+      --bv-card2: #181d2b;
+      --bv-border: #232a3b;
+      --bv-text: #f1f5f9;
+      --bv-muted: #94a3b8;
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0;
+      background: var(--bv-bg);
+      color: var(--bv-text);
+      font-family: 'Inter', system-ui, sans-serif;
+      overflow-x: hidden;
+      min-height: 100vh;
+    }
+
+    /* Gold Coin Pill Glow */
+    .coin-pill {
+      background: linear-gradient(135deg, rgba(245, 158, 11, 0.16), rgba(251, 191, 36, 0.08));
+      border: 1px solid rgba(251, 191, 36, 0.35);
+      box-shadow: 0 0 18px rgba(245, 158, 11, 0.18);
+      transition: transform 0.18s ease, box-shadow 0.2s ease;
+    }
+    .coin-pill:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 0 24px rgba(251, 191, 36, 0.35);
+    }
+    .streak-pill {
+      background: linear-gradient(135deg, rgba(249, 115, 22, 0.16), rgba(245, 158, 11, 0.08));
+      border: 1px solid rgba(249, 115, 22, 0.35);
+    }
+
+    /* Floating Coin Burst Toast inside Player */
+    @keyframes coinFloatIn {
+      0% { opacity: 0; transform: translateY(14px) scale(0.92); }
+      15% { opacity: 1; transform: translateY(0) scale(1.03); }
+      80% { opacity: 1; transform: translateY(-6px) scale(1); }
+      100% { opacity: 0; transform: translateY(-22px) scale(0.95); }
+    }
+    .coin-burst-toast {
+      animation: coinFloatIn 2.8s cubic-bezier(.22,1,.36,1) forwards;
+    }
+
+    @keyframes pulseCoin {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.16); }
+    }
+    .coin-bump { animation: pulseCoin 0.4s ease; }
+
+    /* Theater Mode */
+    body.theater-active .dim-on-theater {
+      opacity: 0.1;
+      pointer-events: none;
+    }
+
+    /* Custom Range Slider */
+    input[type="range"].bv-range {
+      -webkit-appearance: none;
+      appearance: none;
+      background: rgba(148, 163, 184, 0.25);
+      height: 5px;
+      border-radius: 999px;
+      outline: none;
+    }
+    input[type="range"].bv-range::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 13px; height: 13px;
+      border-radius: 50%;
+      background: #6366f1;
+      cursor: pointer;
+    }
+
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    #confetti-canvas {
+      position: fixed;
+      inset: 0;
+      z-index: 120;
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body class="antialiased selection:bg-indigo-500/30">
+
+  <!-- Celebratory Confetti Canvas -->
+  <canvas id="confetti-canvas"></canvas>
+
+  <!-- Global Toast Container -->
+  <div id="toast-container" class="fixed bottom-20 md:bottom-5 right-4 z-[110] flex flex-col gap-2 max-w-[92vw] sm:max-w-sm pointer-events-none"></div>
+
+  <!-- ====================================================================== -->
+  <!-- MODAL: CUSTOM CONFIRM / MESSAGE DIALOG (Never uses alert/confirm)      -->
+  <!-- ====================================================================== -->
+  <div id="confirm-modal" class="fixed inset-0 z-[105] hidden items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+    <div class="bg-bv-card border border-bv-border rounded-2xl max-w-md w-full p-6 shadow-2xl">
+      <h3 id="confirm-title" class="text-lg font-bold text-bv-text mb-2">Confirm</h3>
+      <p id="confirm-message" class="text-sm text-bv-muted leading-relaxed mb-5"></p>
+      <div class="flex justify-end gap-2.5">
+        <button id="confirm-cancel-btn" class="px-4 py-2 rounded-xl text-sm font-semibold border border-bv-border text-bv-muted hover:text-bv-text transition">Cancel</button>
+        <button id="confirm-ok-btn" class="px-4 py-2 rounded-xl text-sm font-bold text-white bg-indigo-600 hover:bg-indigo-500 transition">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ====================================================================== -->
+  <!-- MODAL: REDEEM REWARD CONFIRMATION                                      -->
+  <!-- ====================================================================== -->
+  <div id="modal-redeem" class="fixed inset-0 z-[100] hidden items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+    <div class="bg-bv-card border border-bv-border rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
+      <div class="flex items-center gap-3">
+        <div id="redeem-modal-emoji" class="w-12 h-12 rounded-2xl bg-amber-500/15 border border-amber-400/30 flex items-center justify-center text-2xl">🎁</div>
+        <div>
+          <h3 id="redeem-modal-title" class="text-base font-bold text-bv-text">Redeem Reward</h3>
+          <p id="redeem-modal-cost" class="text-xs font-mono font-bold text-amber-400">200 🪙</p>
+        </div>
+      </div>
+      <p id="redeem-modal-desc" class="text-xs text-bv-muted leading-relaxed"></p>
+      <div>
+        <label class="block text-xs font-semibold text-bv-text mb-1.5">Optional note for Owner</label>
+        <input id="redeem-note-input" type="text" placeholder="e.g., Topic request or edit details..." class="w-full px-3.5 py-2.5 rounded-xl bg-bv-card2 border border-bv-border text-sm text-bv-text outline-none focus:border-indigo-500" />
+      </div>
+      <div class="flex justify-end gap-2.5 pt-2">
+        <button id="btn-redeem-cancel" class="px-4 py-2 rounded-xl text-sm font-semibold border border-bv-border text-bv-muted hover:text-bv-text">Cancel</button>
+        <button id="btn-redeem-confirm" class="px-5 py-2 rounded-xl text-sm font-bold text-slate-950 bg-amber-400 hover:bg-amber-300 transition shadow-lg">Redeem Now</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ====================================================================== -->
+  <!-- SCREEN 1: AUTH / DEMO ENTRY                                            -->
+  <!-- ====================================================================== -->
+  <div id="screen-auth" class="min-h-screen flex items-center justify-center p-4">
+    <div class="w-full max-w-md bg-bv-card border border-bv-border rounded-3xl p-7 sm:p-8 shadow-2xl space-y-6">
+      <div class="text-center space-y-2">
+        <div class="w-14 h-14 mx-auto rounded-2xl bg-indigo-600 flex items-center justify-center shadow-lg shadow-indigo-500/30">
+          <i data-lucide="graduation-cap" class="w-7 h-7 text-white"></i>
+        </div>
+        <h1 class="text-2xl font-extrabold tracking-tight text-bv-text">Batch<span class="text-indigo-500">Vault</span></h1>
+        <p class="text-xs text-bv-muted leading-relaxed">
+          Private PW-style classroom where only the Owner uploads lectures, and friends watch & earn coins, streaks, and rewards.
+        </p>
+      </div>
+
+      <button id="btn-google-signin" class="w-full flex items-center justify-center gap-3 px-4 py-3 rounded-xl bg-white hover:bg-slate-100 text-slate-900 border border-slate-200 font-semibold text-sm transition shadow-sm">
+        <svg class="w-5 h-5" viewBox="0 0 24 24">
+          <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
+          <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
+          <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/>
+          <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/>
+        </svg>
+        Continue with Google
+      </button>
+
+      <div class="relative flex items-center">
+        <div class="flex-grow border-t border-bv-border"></div>
+        <span class="px-3 text-[11px] font-mono uppercase text-bv-muted">no firebase yet?</span>
+        <div class="flex-grow border-t border-bv-border"></div>
+      </div>
+
+      <button id="btn-demo-mode" class="w-full flex items-center justify-center gap-2 px-4 py-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-sm transition shadow-lg shadow-indigo-500/25">
+        <i data-lucide="sparkles" class="w-4 h-4"></i>
+        Try Local Demo Mode
+      </button>
+
+      <p id="auth-status-note" class="text-[11px] text-center text-bv-muted">
+        Demo mode pre-seeds sample lectures, an interactive simulated player, coins, streaks & rewards store using your browser storage.
+      </p>
+    </div>
+  </div>
+
+  <!-- ====================================================================== -->
+  <!-- SCREEN 2: MAIN PORTAL SHELL                                            -->
+  <!-- ====================================================================== -->
+  <div id="screen-app" class="hidden min-h-screen flex flex-col pb-20 md:pb-10">
+
+    <!-- Sticky Header Navbar -->
+    <header class="dim-on-theater sticky top-0 z-30 bg-bv-card/90 backdrop-blur-md border-b border-bv-border transition-opacity">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+        <!-- Brand -->
+        <button id="nav-brand-btn" class="flex items-center gap-2.5 shrink-0">
+          <div class="w-9 h-9 rounded-xl bg-indigo-600 flex items-center justify-center text-white shadow-md shadow-indigo-500/30">
+            <i data-lucide="graduation-cap" class="w-5 h-5"></i>
+          </div>
+          <div class="text-left hidden sm:block">
+            <div id="header-brand-name" class="text-sm font-extrabold text-bv-text leading-none">BatchVault</div>
+            <div id="header-batch-sub" class="text-[10px] font-mono text-bv-muted mt-0.5">Private Batch</div>
+          </div>
+        </button>
+
+        <!-- Desktop Top-Level Tabs -->
+        <nav class="hidden md:flex items-center gap-1 bg-bv-card2 border border-bv-border p-1 rounded-xl">
+          <button data-nav="classroom" class="nav-tab px-4 py-1.5 rounded-lg text-xs font-bold bg-indigo-600 text-white transition">Classroom</button>
+          <button data-nav="coins" class="nav-tab px-4 py-1.5 rounded-lg text-xs font-semibold text-bv-muted hover:text-bv-text transition">Coins & Rewards</button>
+          <button data-nav="admin" id="nav-tab-admin" class="nav-tab px-4 py-1.5 rounded-lg text-xs font-semibold text-bv-muted hover:text-bv-text transition">Admin Studio</button>
+        </nav>
+
+        <!-- Right Pills & Controls -->
+        <div class="flex items-center gap-2">
+          <!-- Clickable Glowing Coin Pill -->
+          <button id="header-coin-pill" title="Open Coins & Rewards" class="coin-pill flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-mono font-bold text-amber-400">
+            <span>🪙</span>
+            <span id="header-coin-count">0</span>
+          </button>
+
+          <!-- Clickable Streak Flame Pill -->
+          <button id="header-streak-pill" title="Daily Watch Streak" class="streak-pill hidden sm:flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-mono font-bold text-orange-400">
+            <span>🔥</span>
+            <span id="header-streak-count">0d</span>
+          </button>
+
+          <!-- Owner: Preview as Friend Toggle -->
+          <button id="btn-preview-friend" class="hidden lg:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-bv-border bg-bv-card2 text-xs font-semibold text-bv-muted hover:text-bv-text transition">
+            <i data-lucide="eye" class="w-3.5 h-3.5"></i>
+            <span id="preview-friend-label">Preview as Friend</span>
+          </button>
+
+          <!-- Theme Toggle -->
+          <button id="btn-theme-toggle" title="Toggle Dark/Light Mode" class="p-2 rounded-xl border border-bv-border bg-bv-card2 text-bv-muted hover:text-bv-text transition">
+            <i data-lucide="sun" class="w-4 h-4" id="theme-icon"></i>
+          </button>
+
+          <!-- Sign Out -->
+          <button id="btn-signout" title="Sign Out" class="p-2 rounded-xl border border-bv-border bg-bv-card2 text-bv-muted hover:text-rose-400 transition">
+            <i data-lucide="log-out" class="w-4 h-4"></i>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Container -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 pt-6 space-y-6">
+
+      <!-- ================================================================== -->
+      <!-- VIEW 1: CLASSROOM (Hero + Continue Watching + Accordions)          -->
+      <!-- ================================================================== -->
+      <section id="view-classroom" class="space-y-6">
+        <!-- Batch Hero Banner -->
+        <div class="relative rounded-3xl overflow-hidden bg-gradient-to-br from-indigo-950 via-[#151a2e] to-[#0f1320] border border-indigo-500/25 p-6 sm:p-8 shadow-xl">
+          <div class="absolute -top-20 -right-20 w-72 h-72 rounded-full bg-indigo-500/20 blur-3xl pointer-events-none"></div>
+          <div class="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
+            <div class="space-y-2 max-w-2xl">
+              <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-500/20 border border-indigo-400/30 text-[11px] font-mono font-bold text-indigo-200 uppercase tracking-wider">
+                <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+                <span id="hero-role-label">Owner Mode</span>
+              </div>
+              <h1 id="hero-title" class="text-2xl sm:text-4xl font-extrabold text-white tracking-tight">BatchVault Private Classroom</h1>
+              <p id="hero-subtitle" class="text-sm text-indigo-100/80 leading-relaxed">Watch lectures sequentially, build your daily streak, and earn coins to unlock custom perks.</p>
+            </div>
+            <div class="bg-black/30 border border-white/10 rounded-2xl p-4 min-w-[220px] space-y-2.5">
+              <div class="flex items-center justify-between text-xs text-indigo-100">
+                <span>Batch Progress</span>
+                <span id="hero-progress-text" class="font-mono font-bold text-emerald-400">0%</span>
+              </div>
+              <div class="w-full h-2 rounded-full bg-white/10 overflow-hidden">
+                <div id="hero-progress-bar" class="h-full rounded-full bg-emerald-400 transition-all duration-500" style="width: 0%"></div>
+              </div>
+              <div class="flex items-center justify-between text-[11px] font-mono text-amber-300">
+                <span>🪙 <span id="hero-coin-balance">0</span> coins</span>
+                <span>🔥 <span id="hero-streak">0</span>d streak</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Continue Watching Shelf -->
+        <div id="continue-shelf-wrap" class="hidden space-y-3">
+          <div class="flex items-center justify-between">
+            <h2 class="text-sm font-bold uppercase tracking-wider font-mono text-bv-muted">Continue Watching</h2>
+          </div>
+          <div id="continue-shelf" class="flex gap-4 overflow-x-auto no-scrollbar pb-1"></div>
+        </div>
+
+        <!-- Search & Subject Filter -->
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <h2 class="text-lg font-extrabold text-bv-text">Subjects & Lectures</h2>
+          <div class="relative w-full sm:w-72">
+            <i data-lucide="search" class="w-4 h-4 text-bv-muted absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+            <input id="classroom-search" type="search" placeholder="Search lectures..." class="w-full pl-10 pr-4 py-2 rounded-xl bg-bv-card border border-bv-border text-sm text-bv-text outline-none focus:border-indigo-500" />
+          </div>
+        </div>
+
+        <!-- Subject → Chapter → Lecture Accordions -->
+        <div id="subjects-accordion" class="space-y-4"></div>
+      </section>
+
+      <!-- ================================================================== -->
+      <!-- VIEW 2: WATCH ROOM (16:9 Player + Live Coin Drop Meter)            -->
+      <!-- ================================================================== -->
+      <section id="view-watch" class="hidden space-y-5">
+        <div class="dim-on-theater flex flex-wrap items-center justify-between gap-2">
+          <button id="btn-back-classroom" class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-bv-card border border-bv-border text-sm font-semibold text-bv-text hover:border-indigo-500 transition">
+            <i data-lucide="arrow-left" class="w-4 h-4"></i>
+            Back to Classroom
+          </button>
+          <div class="flex items-center gap-2">
+            <button id="btn-sound-toggle" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-bv-card border border-bv-border text-xs font-semibold text-bv-text hover:border-amber-400 transition">
+              <i data-lucide="bell" class="w-3.5 h-3.5 text-amber-400" id="sound-icon"></i>
+              <span id="sound-label">Chime: ON</span>
+            </button>
+            <button id="btn-theater-toggle" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-bv-card border border-bv-border text-xs font-semibold text-bv-text transition">
+              <i data-lucide="maximize-2" class="w-3.5 h-3.5"></i>
+              <span>Theater</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Player Frame -->
+        <div id="player-shell" class="relative rounded-2xl overflow-hidden bg-black border border-bv-border shadow-2xl">
+          <!-- Floating Coin Burst Toasts Layer (Top-Right of Player) -->
+          <div id="player-burst-layer" class="absolute top-3 right-3 z-30 flex flex-col items-end gap-2 pointer-events-none"></div>
+
+          <!-- 16:9 Stage -->
+          <div class="relative w-full aspect-video bg-black flex items-center justify-center">
+            <!-- Real HTML5 Video (Used when a file or URL is uploaded) -->
+            <video id="lecture-video" playsinline class="hidden w-full h-full object-contain"></video>
+            <!-- Interactive Animated Canvas Classroom Preview (Used in Demo Mode when no video file is uploaded) -->
+            <canvas id="demo-player-canvas" class="hidden w-full h-full cursor-pointer"></canvas>
+
+            <!-- Big Center Play Button -->
+            <button id="btn-center-play" class="absolute inset-0 flex items-center justify-center bg-black/25 hover:bg-black/15 transition">
+              <div class="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-indigo-600/90 hover:bg-indigo-500 flex items-center justify-center shadow-xl shadow-indigo-500/40 transition transform hover:scale-105">
+                <i data-lucide="play" class="w-8 h-8 text-white fill-white ml-1"></i>
+              </div>
+            </button>
+          </div>
+
+          <!-- Custom Player Controls -->
+          <div class="bg-gradient-to-t from-black via-black/90 to-black/60 px-3 sm:px-5 py-3 space-y-2">
+            <!-- Scrub Bar with Chapter Markers -->
+            <div id="scrub-wrapper" class="relative py-2 cursor-pointer group">
+              <div class="relative w-full h-1.5 group-hover:h-2.5 rounded-full bg-white/20 transition-all">
+                <div id="scrub-progress" class="absolute inset-y-0 left-0 rounded-full bg-indigo-500" style="width:0%"></div>
+                <div id="scrub-markers" class="absolute inset-0 pointer-events-none"></div>
+              </div>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-white">
+              <div class="flex items-center gap-2">
+                <button id="ctrl-play" class="p-1.5 rounded-lg hover:bg-white/10"><i data-lucide="play" class="w-4 h-4" id="ctrl-play-icon"></i></button>
+                <button id="ctrl-back10" class="p-1.5 rounded-lg hover:bg-white/10" title="-10s (J)"><i data-lucide="rotate-ccw" class="w-4 h-4"></i></button>
+                <button id="ctrl-fwd10" class="p-1.5 rounded-lg hover:bg-white/10" title="+10s (L)"><i data-lucide="rotate-cw" class="w-4 h-4"></i></button>
+                <span class="font-mono text-xs text-slate-200 ml-1"><span id="ctrl-time-cur">00:00</span> / <span id="ctrl-time-dur">00:00</span></span>
+              </div>
+              <div class="flex items-center gap-2">
+                <button id="ctrl-speed" class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 font-mono font-bold text-indigo-300">1x</button>
+                <button id="ctrl-pip" class="hidden sm:inline-flex p-1.5 rounded-lg hover:bg-white/10" title="Picture-in-Picture"><i data-lucide="picture-in-picture-2" class="w-4 h-4"></i></button>
+                <button id="ctrl-fullscreen" class="p-1.5 rounded-lg hover:bg-white/10" title="Fullscreen (F)"><i data-lucide="maximize" class="w-4 h-4"></i></button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- LIVE COIN DROP METER (Docked Slim Strip Beneath Player) -->
+        <div id="live-coin-meter" class="bg-bv-card border border-bv-border rounded-2xl p-3.5 sm:px-5 grid grid-cols-1 md:grid-cols-3 gap-4 items-center">
+          <!-- Next Drop Bar -->
+          <div class="space-y-1.5">
+            <div class="flex items-center justify-between text-xs">
+              <span class="font-semibold text-bv-text flex items-center gap-1.5">
+                <span class="text-amber-400">🪙</span>
+                <span id="meter-next-label">Next +1 🪙 in 0:12</span>
+              </span>
+              <span id="meter-tracking-badge" class="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-slate-500/20 text-bv-muted">Paused</span>
+            </div>
+            <div class="w-full h-2 rounded-full bg-bv-card2 overflow-hidden border border-bv-border">
+              <div id="meter-next-bar" class="h-full rounded-full bg-gradient-to-r from-amber-500 to-yellow-300 transition-all duration-300" style="width: 0%"></div>
+            </div>
+          </div>
+
+          <!-- Lecture Unique Coverage Bar -->
+          <div class="space-y-1.5">
+            <div class="flex items-center justify-between text-xs">
+              <span class="font-semibold text-bv-text">Lecture Coverage</span>
+              <span id="meter-coverage-label" class="font-mono font-bold text-emerald-400">0% / 90% for +50 🪙</span>
+            </div>
+            <div class="w-full h-2 rounded-full bg-bv-card2 overflow-hidden border border-bv-border">
+              <div id="meter-coverage-bar" class="h-full rounded-full bg-emerald-500 transition-all duration-300" style="width: 0%"></div>
+            </div>
+          </div>
+
+          <!-- Today's Daily Goal Mini-Bar -->
+          <div class="space-y-1.5">
+            <div class="flex items-center justify-between text-xs">
+              <span class="font-semibold text-bv-text">Today's Goal</span>
+              <span id="meter-goal-label" class="font-mono font-bold text-indigo-400">0m / 15m</span>
+            </div>
+            <div class="w-full h-2 rounded-full bg-bv-card2 overflow-hidden border border-bv-border">
+              <div id="meter-goal-bar" class="h-full rounded-full bg-indigo-500 transition-all duration-300" style="width: 0%"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Lecture Details Card -->
+        <div class="dim-on-theater bg-bv-card border border-bv-border rounded-2xl p-5 sm:p-6 space-y-4">
+          <div class="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <div class="flex flex-wrap items-center gap-2 mb-1.5">
+                <span id="watch-subject-pill" class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-indigo-500/15 text-indigo-400 border border-indigo-500/25"></span>
+                <span id="watch-reward-pill" class="px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold bg-amber-500/15 text-amber-400 border border-amber-400/25">+50 🪙</span>
+              </div>
+              <h1 id="watch-lecture-title" class="text-xl sm:text-2xl font-extrabold text-bv-text"></h1>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-2 border-b border-bv-border pb-2">
+            <button data-wtab="notes" class="wtab-btn px-3.5 py-1.5 rounded-lg text-xs font-bold bg-indigo-600 text-white">Notes & Overview</button>
+            <button data-wtab="chapters" class="wtab-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold text-bv-muted hover:text-bv-text">Chapters</button>
+            <button data-wtab="doubts" id="wtab-doubts-btn" class="hidden wtab-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold text-bv-muted hover:text-bv-text">Doubts</button>
+          </div>
+
+          <div id="wpanel-notes" class="text-sm text-bv-muted leading-relaxed whitespace-pre-line"></div>
+          <div id="wpanel-chapters" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-2.5"></div>
+          <div id="wpanel-doubts" class="hidden space-y-3">
+            <form id="form-doubt" class="flex gap-2">
+              <input id="doubt-input" type="text" required placeholder="Ask a doubt about this lecture..." class="flex-1 px-3.5 py-2 rounded-xl bg-bv-card2 border border-bv-border text-sm text-bv-text outline-none focus:border-indigo-500" />
+              <button type="submit" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold">Post</button>
+            </form>
+            <div id="doubts-list" class="space-y-2"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================== -->
+      <!-- VIEW 3: COINS & REWARDS HUB                                        -->
+      <!-- ================================================================== -->
+      <section id="view-coins" class="hidden space-y-6">
+        <!-- Wallet & XP Hero Card -->
+        <div class="relative rounded-3xl overflow-hidden bg-gradient-to-br from-amber-500/15 via-bv-card to-indigo-500/10 border border-amber-400/30 p-6 sm:p-8 shadow-xl">
+          <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 items-center">
+            <div class="lg:col-span-1 space-y-1">
+              <div class="text-xs font-mono uppercase tracking-wider text-amber-400 font-bold">Spendable Balance</div>
+              <div class="flex items-baseline gap-2">
+                <span class="text-4xl sm:text-5xl font-extrabold font-mono text-bv-text" id="hub-spendable">0</span>
+                <span class="text-2xl">🪙</span>
+              </div>
+              <div class="text-xs text-bv-muted pt-1">Lifetime XP Earned: <span id="hub-lifetime" class="font-mono font-bold text-amber-300">0</span> 🪙 (never drops when spending)</div>
+            </div>
+
+            <div class="lg:col-span-2 grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div class="p-3.5 rounded-2xl bg-bv-card/80 border border-bv-border">
+                <div class="text-[10px] font-mono uppercase text-bv-muted">Current Streak</div>
+                <div class="text-xl font-extrabold text-orange-400 font-mono mt-0.5"><span id="hub-streak">0</span>d 🔥</div>
+              </div>
+              <div class="p-3.5 rounded-2xl bg-bv-card/80 border border-bv-border">
+                <div class="text-[10px] font-mono uppercase text-bv-muted">Longest Streak</div>
+                <div class="text-xl font-extrabold text-bv-text font-mono mt-0.5"><span id="hub-longest-streak">0</span>d</div>
+              </div>
+              <div class="p-3.5 rounded-2xl bg-bv-card/80 border border-bv-border">
+                <div class="text-[10px] font-mono uppercase text-bv-muted">Hours Watched</div>
+                <div class="text-xl font-extrabold text-indigo-400 font-mono mt-0.5" id="hub-hours">0.0h</div>
+              </div>
+              <div class="p-3.5 rounded-2xl bg-bv-card/80 border border-bv-border">
+                <div class="text-[10px] font-mono uppercase text-bv-muted">Completed</div>
+                <div class="text-xl font-extrabold text-emerald-400 font-mono mt-0.5" id="hub-completed">0</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Rank / Level Progression Bar -->
+          <div class="mt-6 pt-5 border-t border-bv-border/70 space-y-2">
+            <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div class="flex items-center gap-2">
+                <span id="hub-rank-badge" class="px-2.5 py-1 rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/30 font-bold">🌱 Rookie</span>
+                <span class="text-bv-muted">Next: <strong id="hub-next-rank" class="text-bv-text">Scholar</strong></span>
+              </div>
+              <span id="hub-rank-xp-text" class="font-mono font-bold text-amber-400">0 / 250 XP</span>
+            </div>
+            <div class="w-full h-3 rounded-full bg-bv-card2 border border-bv-border overflow-hidden">
+              <div id="hub-rank-bar" class="h-full rounded-full bg-gradient-to-r from-indigo-500 via-amber-400 to-yellow-300 transition-all duration-500" style="width: 0%"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Daily Goal & 7-Day Streak Calendar -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          <div class="bg-bv-card border border-bv-border rounded-2xl p-5 space-y-3">
+            <div class="flex items-center justify-between">
+              <h3 class="text-sm font-bold text-bv-text">Today's Study Goal</h3>
+              <span id="hub-goal-badge" class="text-xs font-mono font-bold text-indigo-400">0m / 15m</span>
+            </div>
+            <div class="w-full h-3 rounded-full bg-bv-card2 overflow-hidden border border-bv-border">
+              <div id="hub-goal-bar" class="h-full rounded-full bg-indigo-500 transition-all duration-500" style="width: 0%"></div>
+            </div>
+            <p id="hub-goal-sub" class="text-xs text-bv-muted">Hit 100% today to unlock your +40 🪙 daily bonus!</p>
+          </div>
+
+          <div class="bg-bv-card border border-bv-border rounded-2xl p-5 space-y-3">
+            <h3 class="text-sm font-bold text-bv-text">7-Day Streak Calendar</h3>
+            <div id="streak-calendar" class="grid grid-cols-7 gap-2 text-center"></div>
+          </div>
+        </div>
+
+        <!-- Redeemable Rewards Store -->
+        <div class="space-y-3">
+          <div class="flex items-center justify-between">
+            <h2 class="text-lg font-extrabold text-bv-text">Rewards Store</h2>
+            <span class="text-xs text-bv-muted">Spend coins on perks</span>
+          </div>
+          <div id="rewards-store-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4"></div>
+        </div>
+
+        <!-- My Redemptions Status Strip -->
+        <div id="my-redemptions-wrap" class="bg-bv-card border border-bv-border rounded-2xl p-5 space-y-3">
+          <h3 class="text-sm font-bold text-bv-text">My Redemptions</h3>
+          <div id="my-redemptions-list" class="space-y-2 text-xs"></div>
+        </div>
+
+        <!-- Achievements & Badges Grid -->
+        <div class="space-y-3">
+          <h2 class="text-lg font-extrabold text-bv-text">Achievements & Badges</h2>
+          <div id="badges-grid" class="grid grid-cols-2 sm:grid-cols-4 gap-3.5"></div>
+        </div>
+
+        <!-- Leaderboard & Coin Ledger -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+          <!-- Optional Leaderboard -->
+          <div id="leaderboard-card" class="bg-bv-card border border-bv-border rounded-2xl p-5 space-y-3">
+            <h3 class="text-sm font-bold text-bv-text flex items-center gap-2">🏆 Friend Leaderboard</h3>
+            <div id="leaderboard-list" class="space-y-2"></div>
+          </div>
+
+          <!-- Coin Ledger -->
+          <div class="lg:col-span-2 bg-bv-card border border-bv-border rounded-2xl p-5 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h3 class="text-sm font-bold text-bv-text">Recent Coin Ledger</h3>
+              <div class="flex items-center gap-1 bg-bv-card2 p-1 rounded-xl border border-bv-border">
+                <button data-lfilter="all" class="ledger-filter px-2.5 py-1 rounded-lg text-[11px] font-bold bg-indigo-600 text-white">All</button>
+                <button data-lfilter="earned" class="ledger-filter px-2.5 py-1 rounded-lg text-[11px] font-semibold text-bv-muted">Earned</button>
+                <button data-lfilter="bonus" class="ledger-filter px-2.5 py-1 rounded-lg text-[11px] font-semibold text-bv-muted">Bonuses</button>
+                <button data-lfilter="redeemed" class="ledger-filter px-2.5 py-1 rounded-lg text-[11px] font-semibold text-bv-muted">Redeemed</button>
+              </div>
+            </div>
+            <div id="ledger-list" class="space-y-2 max-h-80 overflow-y-auto pr-1"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================== -->
+      <!-- VIEW 4: ADMIN STUDIO (Owner-Only, hidden in Friend / Preview Mode) -->
+      <!-- ================================================================== -->
+      <section id="view-admin" class="hidden space-y-6">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h1 class="text-2xl font-extrabold text-bv-text">Admin Studio</h1>
+            <p class="text-xs text-bv-muted">Manage lectures, coin economy, rewards store, redemptions & security rules.</p>
+          </div>
+        </div>
+
+        <!-- Admin Sub-Tabs -->
+        <div class="flex items-center gap-2 overflow-x-auto no-scrollbar border-b border-bv-border pb-2">
+          <button data-atab="content" class="atab-btn shrink-0 px-4 py-2 rounded-xl text-xs font-bold bg-indigo-600 text-white">Upload & Content</button>
+          <button data-atab="coins" class="atab-btn shrink-0 px-4 py-2 rounded-xl text-xs font-semibold text-bv-muted hover:text-bv-text">Coin System</button>
+          <button data-atab="redemptions" class="atab-btn shrink-0 px-4 py-2 rounded-xl text-xs font-semibold text-bv-muted hover:text-bv-text">Redemptions (<span id="admin-pending-count">0</span>)</button>
+          <button data-atab="branding" class="atab-btn shrink-0 px-4 py-2 rounded-xl text-xs font-semibold text-bv-muted hover:text-bv-text">Branding & Security Rules</button>
+        </div>
+
+        <!-- ADMIN TAB 1: UPLOAD & CONTENT -->
+        <div id="apanel-content" class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          <form id="form-add-lecture" class="bg-bv-card border border-bv-border rounded-2xl p-5 space-y-4">
+            <h3 class="text-sm font-bold text-bv-text">Add / Upload Lecture</h3>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-semibold text-bv-muted mb-1">Subject</label>
+                <input id="adm-lec-subject" type="text" required placeholder="e.g., Physics" class="w-full px-3 py-2 rounded-xl bg-bv-card2 border border-bv-border text-sm text-bv-text outline-none focus:border-indigo-500" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-bv-muted mb-1">Chapter</label>
+                <input id="adm-lec-chapter" type="text" required placeholder="e.g., Electrostatics" class="w-full px-3 py-2 rounded-xl bg-bv-card2 border border-bv-border text-sm text-bv-text outline-none focus:border-indigo-500" />
+              </div>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-bv-muted mb-1">Lecture Title</label>
+              <input id="adm-lec-title" type="text" required placeholder="e.g., L01 — Coulomb's Law & Field Lines" class="w-full px-3 py-2 rounded-xl bg-bv-card2 border border-bv-border text-sm text-bv-text outline-none focus:border-indigo-500" />
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-semibold text-bv-muted mb-1">Duration (seconds)</label>
+                <input id="adm-lec-dur" type="number" min="10" value="180" class="w-full px-3 py-2 rounded-xl bg-bv-card2 border border-bv-border text-sm font-mono text-bv-text outline-none" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-bv-muted mb-1">Upload Video File (optional)</label>
+                <input id="adm-lec-file" type="file" accept="video/mp4,video/webm,video/quicktime,video/x-matroska,video/*" class="w-full text-xs text-bv-muted file:mr-2 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-indigo-600 file:text-white file:text-xs file:font-bold" />
+              </div>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-bv-muted mb-1">Notes / Overview</label>
+              <textarea id="adm-lec-notes" rows="2" placeholder="Lecture summary or homework notes..." class="w-full px-3 py-2 rounded-xl bg-bv-card2 border border-bv-border text-sm text-bv-text outline-none focus:border-indigo-500"></textarea>
+            </div>
+            <button type="submit" class="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-bold transition">Publish Lecture</button>
+          </form>
+
+          <div class="bg-bv-card border border-bv-border rounded-2xl p-5 space-y-3">
+            <h3 class="text-sm font-bold text-bv-text">Manage Lectures</h3>
+            <div id="admin-lectures-list" class="space-y-2 max-h-96 overflow-y-auto"></div>
+          </div>
+        </div>
+
+        <!-- ADMIN TAB 2: COIN SYSTEM -->
+        <div id="apanel-coins" class="hidden space-y-5">
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            <!-- Coin Economy Settings -->
+            <form id="form-coin-settings" class="bg-bv-card border border-bv-border rounded-2xl p-5 space-y-4">
+              <h3 class="text-sm font-bold text-bv-text">Coin Economy Settings</h3>
+              <div class="space-y-2.5 text-xs">
+                <label class="flex items-center justify-between p-2.5 rounded-xl bg-bv-card2 border border-bv-border cursor-pointer">
+                  <span class="font-semibold text-bv-text">Enable Coin System</span>
+                  <input id="cfg-coins-enabled" type="checkbox" class="accent-indigo-500 w-4 h-4" />
+                </label>
+                <label class="flex items-center justify-between p-2.5 rounded-xl bg-bv-card2 border border-bv-border cursor-pointer">
+                  <span class="font-semibold text-bv-text">Enable Friend Leaderboard</span>
+                  <input id="cfg-leaderboard" type="checkbox" class="accent-indigo-500 w-4 h-4" />
+                </label>
+                <label class="flex items-center justify-between p-2.5 rounded-xl bg-bv-card2 border border-bv-border cursor-pointer">
+                  <span class="font-semibold text-bv-text">Allow Rewatch Coins</span>
+                  <input id="cfg-rewatch" type="checkbox" class="accent-indigo-500 w-4 h-4" />
+                </label>
+                <label class="flex items-center justify-between p-2.5 rounded-xl bg-bv-card2 border border-bv-border cursor-pointer">
+                  <span class="font-semibold text-bv-text">Enable Doubts Tab in Watch Room</span>
+                  <input id="cfg-doubts" type="checkbox" class="accent-indigo-500 w-4 h-4" />
+                </label>
+              </div>
+              <div class="grid grid-cols-2 gap-3 text-xs">
+                <div>
+                  <label class="block text-bv-muted mb-1">Active Coins / min</label>
+                  <input id="cfg-coins-per-min" type="number" min="1" class="w-full px-3 py-2 rounded-xl bg-bv-card2 border border-bv-border font-mono text-bv-text" />
+                </div>
+                <div>
+                  <label class="block text-bv-muted mb-1">Lecture Complete Bonus</label>
+                  <input id="cfg-lecture-bonus" type="number" min="0" class="w-full px-3 py-2 rounded-xl bg-bv-card2 border border-bv-border font-mono text-bv-text" />
+                </div>
+                <div>
+                  <label class="block text-bv-muted mb-1">Chapter Mastery Bonus</label>
+                  <input id="cfg-chapter-bonus" type="number" min="0" class="w-full px-3 py-2 rounded-xl bg-bv-card2 border border-bv-border font-mono text-bv-text" />
+                </div>
+                <div>
+                  <label class="block text-bv-muted mb-1">Daily Goal (minutes)</label>
+                  <input id="cfg-daily-goal-min" type="number" min="1" class="w-full px-3 py-2 rounded-xl bg-bv-card2 border border-bv-border font-mono text-bv-text" />
+                </div>
+                <div>
+                  <label class="block text-bv-muted mb-1">Daily Goal Bonus</label>
+                  <input id="cfg-daily-goal-bonus" type="number" min="0" class="w-full px-3 py-2 rounded-xl bg-bv-card2 border border-bv-border font-mono text-bv-text" />
+                </div>
+                <div>
+                  <label class="block text-bv-muted mb-1">Streak Min Minutes/day</label>
+                  <input id="cfg-streak-min-min" type="number" min="1" class="w-full px-3 py-2 rounded-xl bg-bv-card2 border border-bv-border font-mono text-bv-text" />
+                </div>
+                <div>
+                  <label class="block text-bv-muted mb-1">Base Streak Bonus (Day 1)</label>
+                  <input id="cfg-streak-base" type="number" min="0" class="w-full px-3 py-2 rounded-xl bg-bv-card2 border border-bv-border font-mono text-bv-text" />
+                </div>
+                <div>
+                  <label class="block text-bv-muted mb-1">Streak Increment / day</label>
+                  <input id="cfg-streak-inc" type="number" min="0" class="w-full px-3 py-2 rounded-xl bg-bv-card2 border border-bv-border font-mono text-bv-text" />
+                </div>
+              </div>
+              <button type="submit" class="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-bold">Save Coin Settings</button>
+            </form>
+
+            <!-- Manual Coin Grant / Adjust -->
+            <div class="space-y-5">
+              <form id="form-manual-grant" class="bg-bv-card border border-bv-border rounded-2xl p-5 space-y-3">
+                <h3 class="text-sm font-bold text-bv-text">Manual Coin Grant / Adjust</h3>
+                <select id="grant-user-select" class="w-full px-3 py-2 rounded-xl bg-bv-card2 border border-bv-border text-sm text-bv-text">
+                  <option value="demo_owner">Current User (You)</option>
+                </select>
+                <div class="grid grid-cols-3 gap-2">
+                  <input id="grant-amount" type="number" required placeholder="+100 or -50" class="px-3 py-2 rounded-xl bg-bv-card2 border border-bv-border font-mono text-sm text-bv-text" />
+                  <input id="grant-reason" type="text" required placeholder="Reason (e.g., Helpful doubt!)" class="col-span-2 px-3 py-2 rounded-xl bg-bv-card2 border border-bv-border text-sm text-bv-text" />
+                </div>
+                <button type="submit" class="w-full py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-sm font-bold">Apply Adjustment</button>
+              </form>
+
+              <!-- Rewards Store Manager -->
+              <form id="form-add-reward" class="bg-bv-card border border-bv-border rounded-2xl p-5 space-y-3">
+                <h3 class="text-sm font-bold text-bv-text">Add Reward to Store</h3>
+                <div class="grid grid-cols-4 gap-2">
+                  <input id="rew-emoji" type="text" value="🎁" class="px-3 py-2 rounded-xl bg-bv-card2 border border-bv-border text-center text-sm" />
+                  <input id="rew-title" type="text" required placeholder="Reward Title" class="col-span-2 px-3 py-2 rounded-xl bg-bv-card2 border border-bv-border text-sm text-bv-text" />
+                  <input id="rew-cost" type="number" min="1" required placeholder="Cost" class="px-3 py-2 rounded-xl bg-bv-card2 border border-bv-border font-mono text-sm text-bv-text" />
+                </div>
+                <input id="rew-desc" type="text" placeholder="Short description..." class="w-full px-3 py-2 rounded-xl bg-bv-card2 border border-bv-border text-sm text-bv-text" />
+                <button type="submit" class="w-full py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold">Add Reward</button>
+                <div id="admin-rewards-list" class="space-y-1.5 pt-2 max-h-44 overflow-y-auto"></div>
+              </form>
+            </div>
+          </div>
+        </div>
+
+        <!-- ADMIN TAB 3: REDEMPTIONS QUEUE -->
+        <div id="apanel-redemptions" class="hidden bg-bv-card border border-bv-border rounded-2xl p-5 space-y-3">
+          <h3 class="text-sm font-bold text-bv-text">Redemption Requests Queue</h3>
+          <div id="admin-redemptions-list" class="space-y-2.5"></div>
+        </div>
+
+        <!-- ADMIN TAB 4: BRANDING & SECURITY RULES -->
+        <div id="apanel-branding" class="hidden space-y-5">
+          <div class="bg-bv-card border border-bv-border rounded-2xl p-5 space-y-3">
+            <div class="flex items-center justify-between">
+              <h3 class="text-sm font-bold text-bv-text">Firestore & Storage Security Rules</h3>
+              <button id="btn-copy-rules" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold">Copy Rules</button>
+            </div>
+            <p class="text-xs text-bv-muted">
+              Note: Client-side coin updates suit a trusted private friend portal. For strict anti-cheat production setups, move coin balance increments and redemption deductions into Firebase Cloud Functions.
+            </p>
+            <pre id="rules-code-block" class="p-4 rounded-xl bg-black/50 border border-bv-border text-[11px] font-mono text-emerald-300 overflow-x-auto leading-relaxed">rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() { return request.auth != null; }
+    function isOwner() { return isSignedIn() && request.auth.token.email == "patelvedant20099@gmail.com"; }
+
+    match /settings/{doc} { allow read: if isSignedIn(); allow write: if isOwner(); }
+    match /subjects/{doc} { allow read: if isSignedIn(); allow write: if isOwner(); }
+    match /chapters/{doc} { allow read: if isSignedIn(); allow write: if isOwner(); }
+    match /lectures/{doc} { allow read: if isSignedIn(); allow write: if isOwner(); }
+    match /allowedFriends/{doc} { allow read: if isSignedIn(); allow write: if isOwner(); }
+    match /rewards/{doc} { allow read: if isSignedIn(); allow write: if isOwner(); }
+
+    match /progress/{docId} {
+      allow read, write: if isSignedIn() && docId.matches('^' + request.auth.uid + '_.*');
+    }
+    match /wallets/{uid} {
+      allow read: if isSignedIn();
+      allow write: if isOwner() || request.auth.uid == uid;
+    }
+    match /coinTransactions/{doc} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn();
+      allow update, delete: if isOwner();
+    }
+    match /redemptions/{doc} {
+      allow read, create: if isSignedIn();
+      allow update, delete: if isOwner();
+    }
+    match /doubts/{doc} {
+      allow read, create: if isSignedIn();
+      allow update, delete: if isOwner();
+    }
+  }
+}
+
+// Storage Rules:
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /batchvault_videos/{allPaths=**} {
+      allow read: if request.auth != null;
+      allow write: if request.auth != null && request.auth.token.email == "YOUR_OWNER_EMAIL@gmail.com";
+    }
+  }
+}</pre>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Mobile Bottom Navigation -->
+    <nav class="dim-on-theater md:hidden fixed bottom-0 inset-x-0 z-30 bg-bv-card border-t border-bv-border h-16 px-4 flex items-center justify-around">
+      <button data-nav="classroom" class="mob-nav-btn flex flex-col items-center gap-0.5 text-indigo-400">
+        <i data-lucide="play-square" class="w-5 h-5"></i>
+        <span class="text-[10px] font-bold">Classroom</span>
+      </button>
+      <button data-nav="coins" class="mob-nav-btn flex flex-col items-center gap-0.5 text-bv-muted">
+        <i data-lucide="coins" class="w-5 h-5"></i>
+        <span class="text-[10px] font-semibold">Coins</span>
+      </button>
+      <button data-nav="admin" id="mob-nav-admin" class="mob-nav-btn flex flex-col items-center gap-0.5 text-bv-muted">
+        <i data-lucide="shield" class="w-5 h-5"></i>
+        <span class="text-[10px] font-semibold">Admin</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- ====================================================================== -->
+  <!-- APPLICATION LOGIC (ES MODULE)                                          -->
+  <!-- ====================================================================== -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithCustomToken, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, getDoc, setDoc, addDoc, updateDoc, deleteDoc, collection, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+    import { getStorage, ref as storageRef, uploadBytesResumable, getDownloadURL } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-storage.js";
+
+    // =========================================================================
+    // CONFIGURATION — PASTE YOUR FIREBASE WEB APP CONFIG HERE FOR LIVE HOSTING
+    // =========================================================================
+    const OWNER_EMAIL = "patelvedant20099@example.com";
+    const MANUAL_FIREBASE_CONFIG = {
+      // apiKey: "AIzaSyAUPLNaQ5KU4SPtNHpJbh-odgYxMzU5Qsg",
+      // authDomain: "batchvault-ba60a.firebaseapp.com",
+      // projectId: "batchvault-ba60a",
+      // storageBucket: "batchvault-ba60a.firebasestorage.app",
+      // messagingSenderId: "496445688516",
+      // appId: "1:496445688516:web:335f44e892a87704c25791"
+    };
+
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'batchvault-coins-v1';
+    let fbConfig = null;
+    try {
+      if (typeof __firebase_config !== 'undefined' && __firebase_config) fbConfig = JSON.parse(__firebase_config);
+      else if (MANUAL_FIREBASE_CONFIG.apiKey) fbConfig = MANUAL_FIREBASE_CONFIG;
+    } catch { fbConfig = null; }
+
+    let auth = null, db = null, storage = null;
+    const hasFirebase = Boolean(fbConfig && fbConfig.apiKey);
+    if (hasFirebase) {
+      try {
+        const app = initializeApp(fbConfig);
+        auth = getAuth(app);
+        db = getFirestore(app);
+        storage = getStorage(app);
+      } catch (e) { console.warn('Firebase fallback to Demo Mode:', e); }
+    }
+
+    // =========================================================================
+    // INDEXEDDB FOR LOCAL VIDEO UPLOADS
+    // =========================================================================
+    const IDB_NAME = 'BatchVaultDB', IDB_STORE = 'lecture_blobs';
+    function openDB() {
+      return new Promise((res, rej) => {
+        const r = indexedDB.open(IDB_NAME, 1);
+        r.onupgradeneeded = (e) => { if (!e.target.result.objectStoreNames.contains(IDB_STORE)) e.target.result.createObjectStore(IDB_STORE); };
+        r.onsuccess = () => res(r.result);
+        r.onerror = () => rej(r.error);
+      });
+    }
+    async function saveBlob(k, blob) {
+      const idb = await openDB();
+      return new Promise((res, rej) => {
+        const tx = idb.transaction(IDB_STORE, 'readwrite');
+        tx.objectStore(IDB_STORE).put(blob, k);
+        tx.oncomplete = () => res(true);
+        tx.onerror = () => rej(tx.error);
+      });
+    }
+    async function getBlob(k) {
+      try {
+        const idb = await openDB();
+        return new Promise((res) => {
+          const tx = idb.transaction(IDB_STORE, 'readonly');
+          const r = tx.objectStore(IDB_STORE).get(k);
+          r.onsuccess = () => res(r.result || null);
+          r.onerror = () => res(null);
+        });
+      } catch { return null; }
+    }
+
+    // =========================================================================
+    // CONSTANTS & RANKS
+    // =========================================================================
+    const RANKS = [
+      { name: 'Rookie', emoji: '🌱', min: 0 },
+      { name: 'Scholar', emoji: '📘', min: 250 },
+      { name: 'Rising Star', emoji: '⭐', min: 750 },
+      { name: 'Pro Watcher', emoji: '🚀', min: 1500 },
+      { name: 'Topper', emoji: '👑', min: 3000 },
+      { name: 'Legend', emoji: '🏆', min: 6000 },
+    ];
+
+    const BADGES = [
+      { id: 'first_step', name: 'First Step', emoji: '🎯', desc: 'Complete 1st lecture', check: (s) => s.completedCount >= 1 },
+      { id: 'streak_3', name: '3-Day Flame', emoji: '🔥', desc: 'Hit a 3-day streak', check: (s) => s.wallet.longestStreak >= 3 },
+      { id: 'streak_7', name: '7-Day Streak', emoji: '⚡', desc: 'Hit a 7-day streak', check: (s) => s.wallet.longestStreak >= 7 },
+      { id: 'chapter_crusher', name: 'Chapter Crusher', emoji: '🏅', desc: 'Master a full chapter', check: (s) => s.wallet.chaptersMastered >= 1 },
+      { id: 'night_owl', name: 'Night Owl', emoji: '🦉', desc: 'Watch after 9 PM', check: (s) => (s.wallet.badges || []).includes('night_owl') },
+      { id: 'speed_runner', name: 'Speed Runner', emoji: '⏩', desc: 'Finish a lecture at ≥1.5x', check: (s) => (s.wallet.badges || []).includes('speed_runner') },
+      { id: 'club_500', name: '500 Club', emoji: '💎', desc: 'Earn 500 lifetime coins', check: (s) => s.wallet.lifetimeCoins >= 500 },
+      { id: 'reward_hunter', name: 'Reward Hunter', emoji: '🛍️', desc: 'Redeem your 1st perk', check: (s) => s.redemptions.length >= 1 },
+    ];
+
+    const DEFAULT_SETTINGS = {
+      coinsEnabled: true,
+      leaderboardEnabled: true,
+      allowRewatchCoins: false,
+      doubtsEnabled: false,
+      coinsPerMin: 5,
+      lectureBonus: 50,
+      chapterBonus: 150,
+      dailyGoalMin: 15,
+      dailyGoalBonus: 40,
+      streakMinMin: 1,
+      streakBaseBonus: 20,
+      streakIncrement: 10,
+    };
+
+    const DEFAULT_REWARDS = [
+      { id: 'rew_1', emoji: '🎬', title: 'Pick Next Video Topic', cost: 200, desc: 'Choose what we record & upload next.' },
+      { id: 'rew_2', emoji: '✂️', title: 'Request a Bonus Edit / Clip', cost: 350, desc: 'Custom highlight edit or clip made for you.' },
+      { id: 'rew_3', emoji: '👑', title: 'Custom Golden Avatar Ring', cost: 150, desc: 'Flex a golden badge next to your name.' },
+      { id: 'rew_4', emoji: '📣', title: 'Unlock Secret Shoutout', cost: 500, desc: 'Personal shoutout note in the next lecture.' },
+    ];
+
+    const DEFAULT_LECTURES = [
+      {
+        id: 'lec_1', subject: 'Physics', chapter: 'Electrostatics',
+        title: 'L01 — Coulomb’s Law & Electric Field Lines',
+        durationSec: 120, notes: 'Master the intuition behind Coulomb’s inverse-square law and visualize field lines smoothly. Press Play to watch the live simulated classroom & earn active-watch coins!',
+        chapters: [{ time: '00:00', label: 'Intro & Charge Properties' }, { time: '00:40', label: 'Coulomb’s Law Formula' }, { time: '01:20', label: 'Field Lines Intuition' }]
+      },
+      {
+        id: 'lec_2', subject: 'Physics', chapter: 'Electrostatics',
+        title: 'L02 — Gauss’s Law & Symmetry Tricks',
+        durationSec: 150, notes: 'Learn the 3-step Gauss’s Law shortcut for spheres, cylinders, and infinite sheets.',
+        chapters: [{ time: '00:00', label: 'Electric Flux Basics' }, { time: '00:50', label: 'Gaussian Surfaces' }, { time: '01:50', label: 'Solved Example' }]
+      },
+      {
+        id: 'lec_3', subject: 'Mathematics', chapter: 'Calculus Essentials',
+        title: 'L01 — Limits, Continuity & L’Hôpital',
+        durationSec: 120, notes: 'Zero-to-hero walkthrough of indeterminate forms and quick evaluation tricks.',
+        chapters: [{ time: '00:00', label: 'Visualizing Limits' }, { time: '00:45', label: '0/0 Forms' }, { time: '01:25', label: 'Practice Problems' }]
+      }
+    ];
+
+    // =========================================================================
+    // STATE & LOCAL PERSISTENCE
+    // =========================================================================
+    const LS_KEY = `bv_state_${appId}`;
+    const state = {
+      user: null,
+      isOwner: true,
+      previewAsFriend: false,
+      activeNav: 'classroom',
+      activeWatchTab: 'notes',
+      ledgerFilter: 'all',
+      soundOn: true,
+      settings: { ...DEFAULT_SETTINGS },
+      lectures: [],
+      rewards: [],
+      wallet: {
+        spendableCoins: 180,
+        lifetimeCoins: 180,
+        currentStreak: 2,
+        longestStreak: 2,
+        lastActiveDate: '',
+        totalWatchedSec: 0,
+        todayDate: todayStr(),
+        todayWatchedSec: 0,
+        dailyGoalAwardedDate: '',
+        chaptersMastered: 0,
+        awardedChapters: [],
+        badges: [],
+        activeDays: []
+      },
+      progress: {}, // { [lectureId]: { buckets: number[], completed: bool, lastTime: number, usedSpeed: number } }
+      transactions: [],
+      redemptions: [],
+      doubts: [],
+      currentLectureId: null,
+      selectedReward: null,
+      // Demo Canvas Player state
+      demoPlaying: false,
+      demoTime: 0,
+      demoSpeed: 1,
+      demoLastFrame: 0,
+      demoRaf: null,
+      // Active-watch anti-cheat accumulator
+      watchSecRemainder: 0,
+      lastTickMs: 0,
+    };
+
+    function todayStr() {
+      const d = new Date();
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+
+    function saveLocalState() {
+      try {
+        localStorage.setItem(LS_KEY, JSON.stringify({
+          settings: state.settings,
+          lectures: state.lectures,
+          rewards: state.rewards,
+          wallet: state.wallet,
+          progress: state.progress,
+          transactions: state.transactions,
+          redemptions: state.redemptions,
+          doubts: state.doubts
+        }));
+      } catch {}
+    }
+
+    function loadLocalState() {
+      try {
+        const raw = localStorage.getItem(LS_KEY);
+        if (raw) {
+          const d = JSON.parse(raw);
+          state.settings = { ...DEFAULT_SETTINGS, ...(d.settings || {}) };
+          state.lectures = d.lectures?.length ? d.lectures : [...DEFAULT_LECTURES];
+          state.rewards = d.rewards?.length ? d.rewards : [...DEFAULT_REWARDS];
+          state.wallet = { ...state.wallet, ...(d.wallet || {}) };
+          state.progress = d.progress || {};
+          state.transactions = d.transactions || [];
+          state.redemptions = d.redemptions || [];
+          state.doubts = d.doubts || [];
+        } else {
+          state.lectures = [...DEFAULT_LECTURES];
+          state.rewards = [...DEFAULT_REWARDS];
+          state.transactions = [
+            { id: 'tx_seed', type: 'bonus', amount: 180, reason: 'Welcome Starter Bonus', title: 'BatchVault', createdAt: Date.now() - 86400000 }
+          ];
+          state.wallet.activeDays = [todayStr()];
+        }
+      } catch {
+        state.lectures = [...DEFAULT_LECTURES];
+        state.rewards = [...DEFAULT_REWARDS];
+      }
+      // Reset today's counter if calendar date rolled over
+      if (state.wallet.todayDate !== todayStr()) {
+        state.wallet.todayDate = todayStr();
+        state.wallet.todayWatchedSec = 0;
+      }
+    }
+
+    // =========================================================================
+    // AUDIO CHIME & CONFETTI
+    // =========================================================================
+    let audioCtx = null;
+    function playCoinChime(freq = 880) {
+      if (!state.soundOn) return;
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        const o = audioCtx.createOscillator();
+        const g = audioCtx.createGain();
+        o.type = 'triangle';
+        o.frequency.setValueAtTime(freq, audioCtx.currentTime);
+        o.frequency.exponentialRampToValueAtTime(freq * 1.35, audioCtx.currentTime + 0.14);
+        g.gain.setValueAtTime(0.08, audioCtx.currentTime);
+        g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.18);
+        o.connect(g); g.connect(audioCtx.destination);
+        o.start(); o.stop(audioCtx.currentTime + 0.18);
+      } catch {}
+    }
+
+    function launchGoldConfetti() {
+      const c = document.getElementById('confetti-canvas');
+      const ctx = c.getContext('2d');
+      c.width = window.innerWidth; c.height = window.innerHeight;
+      const colors = ['#fbbf24', '#f59e0b', '#6366f1', '#10b981', '#fde68a'];
+      const parts = Array.from({ length: 85 }, () => ({
+        x: c.width / 2 + (Math.random() - 0.5) * 180,
+        y: c.height / 2 - 40,
+        vx: (Math.random() - 0.5) * 13,
+        vy: Math.random() * -11 - 4,
+        s: Math.random() * 7 + 4,
+        col: colors[Math.floor(Math.random() * colors.length)],
+        life: 1
+      }));
+      function frame() {
+        ctx.clearRect(0, 0, c.width, c.height);
+        let alive = false;
+        parts.forEach((p) => {
+          p.x += p.vx; p.y += p.vy; p.vy += 0.35; p.life -= 0.015;
+          if (p.life > 0) {
+            alive = true;
+            ctx.globalAlpha = p.life;
+            ctx.fillStyle = p.col;
+            ctx.fillRect(p.x, p.y, p.s, p.s);
+          }
+        });
+        ctx.globalAlpha = 1;
+        if (alive) requestAnimationFrame(frame);
+        else ctx.clearRect(0, 0, c.width, c.height);
+      }
+      requestAnimationFrame(frame);
+    }
+
+    function toast(msg, type = 'info') {
+      const box = document.getElementById('toast-container');
+      const cls = type === 'gold' ? 'bg-amber-500/20 border-amber-400/50 text-amber-200'
+        : type === 'success' ? 'bg-emerald-500/20 border-emerald-400/50 text-emerald-200'
+        : type === 'error' ? 'bg-rose-500/20 border-rose-400/50 text-rose-200'
+        : 'bg-bv-card border-bv-border text-bv-text';
+      const el = document.createElement('div');
+      el.className = `pointer-events-auto px-4 py-2.5 rounded-xl border text-xs font-bold shadow-xl ${cls}`;
+      el.textContent = msg;
+      box.appendChild(el);
+      setTimeout(() => { el.style.opacity = '0'; el.style.transition = 'opacity 0.2s'; setTimeout(() => el.remove(), 220); }, 2800);
+    }
+
+    function spawnPlayerBurst(text) {
+      const layer = document.getElementById('player-burst-layer');
+      const el = document.createElement('div');
+      el.className = 'coin-burst-toast px-3.5 py-1.5 rounded-full bg-black/85 border border-amber-400/60 text-xs font-mono font-bold text-amber-300 shadow-lg';
+      el.textContent = text;
+      layer.appendChild(el);
+      setTimeout(() => el.remove(), 2900);
+    }
+
+    function fmtTime(sec = 0) {
+      if (!isFinite(sec) || sec < 0) return '00:00';
+      const s = Math.floor(sec);
+      return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+    }
+
+    function escapeHTML(str = '') {
+      return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    // =========================================================================
+    // 1. REAL ACTIVE-WATCH COIN ENGINE (ANTI-CHEAT 5-SEC BUCKETS)
+    // =========================================================================
+    function awardCoins(amount, reason, title, type = 'earned', burstLabel = '') {
+      if (!amount) return;
+      state.wallet.spendableCoins = Math.max(0, state.wallet.spendableCoins + amount);
+      if (amount > 0 && type !== 'refund') {
+        state.wallet.lifetimeCoins += amount;
+      }
+      state.transactions.unshift({
+        id: `tx_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        type, amount, reason, title: title || 'BatchVault', createdAt: Date.now()
+      });
+      if (burstLabel) spawnPlayerBurst(burstLabel);
+      if (amount > 0) {
+        playCoinChime(type === 'bonus' ? 1040 : 880);
+        const pill = document.getElementById('header-coin-pill');
+        pill.classList.remove('coin-bump'); void pill.offsetWidth; pill.classList.add('coin-bump');
+      }
+      saveLocalState();
+      renderHeaderPills();
+    }
+
+    function getLectureProgress(lecId) {
+      if (!state.progress[lecId]) {
+        state.progress[lecId] = { buckets: [], completed: false, lastTime: 0, usedSpeed: 1 };
+      }
+      return state.progress[lecId];
+    }
+
+    function getCoveragePct(lec) {
+      const p = getLectureProgress(lec.id);
+      const totalBuckets = Math.max(1, Math.ceil((lec.durationSec || 60) / 5));
+      return Math.min(100, Math.round((p.buckets.length / totalBuckets) * 100));
+    }
+
+    function processActiveWatchHeartbeat(lec, currentTimeSec, elapsedRealSec, speed = 1) {
+      if (!state.settings.coinsEnabled || document.visibilityState !== 'visible') return;
+      const p = getLectureProgress(lec.id);
+      p.lastTime = currentTimeSec;
+      p.usedSpeed = Math.max(p.usedSpeed || 1, speed);
+
+      // Unique 5-second bucket anti-cheat tracking
+      const bucket = Math.floor(currentTimeSec / 5);
+      const isNewBucket = !p.buckets.includes(bucket);
+      if (isNewBucket) p.buckets.push(bucket);
+
+      // Night owl badge check (after 9 PM)
+      if (new Date().getHours() >= 21 && !state.wallet.badges.includes('night_owl')) {
+        state.wallet.badges.push('night_owl');
+        toast('🦉 Unlocked Badge: Night Owl!', 'gold');
+      }
+
+      // Accumulate real elapsed watch seconds
+      state.wallet.totalWatchedSec += elapsedRealSec;
+      state.wallet.todayWatchedSec += elapsedRealSec;
+
+      // Active Watch Coins payout interval (e.g. 5 coins/min => +1 coin every 12s)
+      const secPerCoin = Math.max(1, Math.round(60 / Math.max(1, state.settings.coinsPerMin)));
+      const canEarnActive = !p.completed || state.settings.allowRewatchCoins;
+      if (canEarnActive && isNewBucket || (canEarnActive && elapsedRealSec > 0)) {
+        state.watchSecRemainder += elapsedRealSec;
+        if (state.watchSecRemainder >= secPerCoin) {
+          state.watchSecRemainder -= secPerCoin;
+          awardCoins(1, 'Active Watch', lec.title, 'earned', '+1 🪙 Active Watch');
+        }
+      }
+
+      // Daily Watch Streak check
+      const streakMinSec = (state.settings.streakMinMin || 1) * 60;
+      const today = todayStr();
+      if (state.wallet.todayWatchedSec >= streakMinSec && state.wallet.lastActiveDate !== today) {
+        const yest = new Date(Date.now() - 86400000);
+        const yestStr = `${yest.getFullYear()}-${String(yest.getMonth() + 1).padStart(2, '0')}-${String(yest.getDate()).padStart(2, '0')}`;
+        state.wallet.currentStreak = state.wallet.lastActiveDate === yestStr ? state.wallet.currentStreak + 1 : 1;
+        state.wallet.longestStreak = Math.max(state.wallet.longestStreak, state.wallet.currentStreak);
+        state.wallet.lastActiveDate = today;
+        if (!state.wallet.activeDays.includes(today)) state.wallet.activeDays.push(today);
+        const bonus = Math.min(100, state.settings.streakBaseBonus + (state.wallet.currentStreak - 1) * state.settings.streakIncrement);
+        awardCoins(bonus, `${state.wallet.currentStreak}-Day Streak Bonus`, 'Daily Streak', 'bonus', `🔥 ${state.wallet.currentStreak}d Streak +${bonus} 🪙!`);
+        launchGoldConfetti();
+      }
+
+      // Daily Goal Bonus check
+      const goalSec = (state.settings.dailyGoalMin || 15) * 60;
+      if (state.wallet.todayWatchedSec >= goalSec && state.wallet.dailyGoalAwardedDate !== today) {
+        state.wallet.dailyGoalAwardedDate = today;
+        awardCoins(state.settings.dailyGoalBonus, 'Daily Goal Completed', `${state.settings.dailyGoalMin}m Goal`, 'bonus', `🎯 Daily Goal +${state.settings.dailyGoalBonus} 🪙!`);
+      }
+
+      // Lecture Completion Bonus (>= 90% unique coverage)
+      const cov = getCoveragePct(lec);
+      if (cov >= 90 && !p.completed) {
+        p.completed = true;
+        if (p.usedSpeed >= 1.5 && !state.wallet.badges.includes('speed_runner')) {
+          state.wallet.badges.push('speed_runner');
+          toast('⏩ Unlocked Badge: Speed Runner!', 'gold');
+        }
+        awardCoins(state.settings.lectureBonus, 'Lecture Completed', lec.title, 'bonus', `+${state.settings.lectureBonus} 🪙 Lecture Completed!`);
+        launchGoldConfetti();
+
+        // Check Chapter Mastery Bonus
+        const chLecs = state.lectures.filter((l) => l.subject === lec.subject && l.chapter === lec.chapter);
+        const chKey = `${lec.subject}::${lec.chapter}`;
+        if (chLecs.every((l) => state.progress[l.id]?.completed) && !state.wallet.awardedChapters.includes(chKey)) {
+          state.wallet.awardedChapters.push(chKey);
+          state.wallet.chaptersMastered += 1;
+          awardCoins(state.settings.chapterBonus, 'Chapter Mastery', lec.chapter, 'bonus', `🏅 Chapter Mastery +${state.settings.chapterBonus} 🪙!`);
+        }
+      }
+
+      saveLocalState();
+      updateLiveMeterUI(lec, secPerCoin);
+    }
+
+    function updateLiveMeterUI(lec, secPerCoin = Math.max(1, Math.round(60 / Math.max(1, state.settings.coinsPerMin)))) {
+      const rem = Math.max(0, secPerCoin - state.watchSecRemainder);
+      document.getElementById('meter-next-label').textContent = `Next +1 🪙 in ${fmtTime(rem)}`;
+      document.getElementById('meter-next-bar').style.width = `${Math.min(100, (state.watchSecRemainder / secPerCoin) * 100)}%`;
+
+      const cov = getCoveragePct(lec);
+      const done = state.progress[lec.id]?.completed;
+      document.getElementById('meter-coverage-label').textContent = done
+        ? `✓ Completed (${cov}%)` : `${cov}% / 90% for +${state.settings.lectureBonus} 🪙`;
+      document.getElementById('meter-coverage-bar').style.width = `${cov}%`;
+
+      const goalSec = (state.settings.dailyGoalMin || 15) * 60;
+      const goalPct = Math.min(100, (state.wallet.todayWatchedSec / goalSec) * 100);
+      document.getElementById('meter-goal-label').textContent = `${Math.floor(state.wallet.todayWatchedSec / 60)}m / ${state.settings.dailyGoalMin}m`;
+      document.getElementById('meter-goal-bar').style.width = `${goalPct}%`;
+    }
+
+    // =========================================================================
+    // 2. UI RENDERERS
+    // =========================================================================
+    function renderHeaderPills() {
+      document.getElementById('header-coin-count').textContent = state.wallet.spendableCoins;
+      document.getElementById('header-streak-count').textContent = `${state.wallet.currentStreak}d`;
+      document.getElementById('hero-coin-balance').textContent = state.wallet.spendableCoins;
+      document.getElementById('hero-streak').textContent = state.wallet.currentStreak;
+      const effectiveOwner = state.isOwner && !state.previewAsFriend;
+      document.getElementById('nav-tab-admin').classList.toggle('hidden', !effectiveOwner);
+      document.getElementById('mob-nav-admin').classList.toggle('hidden', !effectiveOwner);
+      document.getElementById('btn-preview-friend').classList.toggle('hidden', !state.isOwner);
+      document.getElementById('preview-friend-label').textContent = state.previewAsFriend ? 'Exit Preview' : 'Preview as Friend';
+      document.getElementById('hero-role-label').textContent = effectiveOwner ? 'Owner Mode' : 'Friend Watch-Only';
+      document.getElementById('header-coin-pill').classList.toggle('hidden', !state.settings.coinsEnabled);
+    }
+
+    function switchNav(nav) {
+      if (nav === 'admin' && (!state.isOwner || state.previewAsFriend)) nav = 'classroom';
+      state.activeNav = nav;
+      stopActivePlayers();
+      document.body.classList.remove('theater-active');
+      ['classroom', 'watch', 'coins', 'admin'].forEach((v) => {
+        document.getElementById(`view-${v}`).classList.toggle('hidden', v !== nav);
+      });
+      document.querySelectorAll('.nav-tab').forEach((b) => {
+        const active = b.dataset.nav === nav;
+        b.className = active
+          ? 'nav-tab px-4 py-1.5 rounded-lg text-xs font-bold bg-indigo-600 text-white transition'
+          : 'nav-tab px-4 py-1.5 rounded-lg text-xs font-semibold text-bv-muted hover:text-bv-text transition';
+      });
+      document.querySelectorAll('.mob-nav-btn').forEach((b) => {
+        b.className = b.dataset.nav === nav
+          ? 'mob-nav-btn flex flex-col items-center gap-0.5 text-indigo-400'
+          : 'mob-nav-btn flex flex-col items-center gap-0.5 text-bv-muted';
+      });
+      if (nav === 'classroom') renderClassroom();
+      if (nav === 'coins') renderCoinsHub();
+      if (nav === 'admin') renderAdminStudio();
+      lucide.createIcons();
+    }
+
+    function renderClassroom() {
+      renderHeaderPills();
+      const total = state.lectures.length;
+      const done = state.lectures.filter((l) => state.progress[l.id]?.completed).length;
+      const pct = total ? Math.round((done / total) * 100) : 0;
+      document.getElementById('hero-progress-text').textContent = `${pct}%`;
+      document.getElementById('hero-progress-bar').style.width = `${pct}%`;
+
+      // Continue Watching Shelf
+      const cw = state.lectures.filter((l) => (state.progress[l.id]?.lastTime || 0) > 0 && !state.progress[l.id]?.completed);
+      const cwWrap = document.getElementById('continue-shelf-wrap');
+      cwWrap.classList.toggle('hidden', cw.length === 0);
+      document.getElementById('continue-shelf').innerHTML = cw.map((l) => {
+        const cov = getCoveragePct(l);
+        return `
+          <button data-lid="${l.id}" class="open-lec-btn shrink-0 w-64 text-left bg-bv-card border border-bv-border hover:border-indigo-500 rounded-2xl p-3.5 space-y-2 transition">
+            <div class="flex items-center justify-between text-[10px] font-mono text-indigo-400">
+              <span>${escapeHTML(l.subject)}</span>
+              <span>Resume ${fmtTime(state.progress[l.id]?.lastTime || 0)}</span>
+            </div>
+            <div class="text-xs font-bold text-bv-text line-clamp-1">${escapeHTML(l.title)}</div>
+            <div class="w-full h-1.5 rounded-full bg-bv-card2 overflow-hidden">
+              <div class="h-full rounded-full bg-indigo-500" style="width:${cov}%"></div>
+            </div>
+          </button>
+        `;
+      }).join('');
+
+      // Group Subject → Chapter → Lectures
+      const q = document.getElementById('classroom-search').value.trim().toLowerCase();
+      const grouped = {};
+      state.lectures.forEach((l) => {
+        if (q && !`${l.title} ${l.subject} ${l.chapter}`.toLowerCase().includes(q)) return;
+        if (!grouped[l.subject]) grouped[l.subject] = {};
+        if (!grouped[l.subject][l.chapter]) grouped[l.subject][l.chapter] = [];
+        grouped[l.subject][l.chapter].push(l);
+      });
+
+      const acc = document.getElementById('subjects-accordion');
+      const subjects = Object.keys(grouped);
+      if (subjects.length === 0) {
+        acc.innerHTML = `<div class="p-8 text-center text-sm text-bv-muted bg-bv-card border border-bv-border rounded-2xl">No lectures match your search.</div>`;
+        return;
+      }
+
+      acc.innerHTML = subjects.map((subj) => {
+        const chapters = grouped[subj];
+        return `
+          <div class="bg-bv-card border border-bv-border rounded-2xl overflow-hidden">
+            <div class="px-5 py-3.5 bg-bv-card2 border-b border-bv-border flex items-center justify-between">
+              <span class="font-bold text-sm text-bv-text flex items-center gap-2">
+                <i data-lucide="book-open" class="w-4 h-4 text-indigo-400"></i>
+                ${escapeHTML(subj)}
+              </span>
+              <span class="text-[11px] font-mono text-bv-muted">${Object.keys(chapters).length} Chapter(s)</span>
+            </div>
+            <div class="divide-y divide-bv-border">
+              ${Object.keys(chapters).map((ch) => `
+                <div class="p-4 space-y-2.5">
+                  <div class="text-xs font-mono uppercase tracking-wider text-indigo-400 font-bold">${escapeHTML(ch)}</div>
+                  <div class="space-y-2">
+                    ${chapters[ch].map((l) => {
+                      const p = state.progress[l.id] || {};
+                      const cov = getCoveragePct(l);
+                      return `
+                        <button data-lid="${l.id}" class="open-lec-btn w-full flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 rounded-xl bg-bv-card2/60 hover:bg-bv-card2 border border-bv-border hover:border-indigo-500/60 text-left transition">
+                          <div class="flex items-center gap-3 min-w-0">
+                            <div class="w-9 h-9 rounded-xl ${p.completed ? 'bg-emerald-500/15 text-emerald-400' : 'bg-indigo-500/15 text-indigo-400'} flex items-center justify-center shrink-0">
+                              <i data-lucide="${p.completed ? 'check-circle-2' : 'play'}" class="w-4 h-4"></i>
+                            </div>
+                            <div class="min-w-0">
+                              <div class="text-sm font-semibold text-bv-text truncate">${escapeHTML(l.title)}</div>
+                              <div class="flex items-center gap-2 mt-1">
+                                <span class="text-[10px] font-mono text-bv-muted">${fmtTime(l.durationSec)}</span>
+                                <div class="w-20 h-1.5 rounded-full bg-bv-border overflow-hidden">
+                                  <div class="h-full ${p.completed ? 'bg-emerald-500' : 'bg-indigo-500'}" style="width:${cov}%"></div>
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+                          <div class="flex items-center gap-2 shrink-0 pl-12 sm:pl-0">
+                            ${p.completed
+                              ? `<span class="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">✓ Earned</span>`
+                              : `<span class="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-amber-500/15 text-amber-400 border border-amber-400/30">+${state.settings.lectureBonus} 🪙</span>`
+                            }
+                          </div>
+                        </button>
+                      `;
+                    }).join('')}
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      document.querySelectorAll('.open-lec-btn').forEach((b) => {
+        b.onclick = () => openWatchRoom(b.dataset.lid);
+      });
+      lucide.createIcons();
+    }
+
+    // =========================================================================
+    // 3. WATCH ROOM & INTERACTIVE DEMO CANVAS PLAYER
+    // =========================================================================
+    function stopActivePlayers() {
+      cancelAnimationFrame(state.demoRaf);
+      state.demoPlaying = false;
+      const vid = document.getElementById('lecture-video');
+      vid.pause();
+    }
+
+    async function openWatchRoom(lid) {
+      const lec = state.lectures.find((l) => l.id === lid);
+      if (!lec) return;
+      state.currentLectureId = lid;
+      state.watchSecRemainder = 0;
+      state.lastTickMs = 0;
+
+      ['classroom', 'coins', 'admin'].forEach((v) => document.getElementById(`view-${v}`).classList.add('hidden'));
+      document.getElementById('view-watch').classList.remove('hidden');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+
+      document.getElementById('watch-subject-pill').textContent = `${lec.subject} • ${lec.chapter}`;
+      document.getElementById('watch-lecture-title').textContent = lec.title;
+      document.getElementById('watch-reward-pill').textContent = state.progress[lec.id]?.completed ? '✓ Bonus Earned' : `+${state.settings.lectureBonus} 🪙`;
+      document.getElementById('wpanel-notes').textContent = lec.notes || 'No notes added.';
+      document.getElementById('wtab-doubts-btn').classList.toggle('hidden', !state.settings.doubtsEnabled);
+
+      // Chapters
+      const chs = lec.chapters || [];
+      document.getElementById('wpanel-chapters').innerHTML = chs.length === 0
+        ? `<p class="text-xs text-bv-muted">No chapters defined.</p>`
+        : chs.map((c) => `
+          <button data-t="${c.time}" class="ch-seek flex items-center gap-2.5 p-2.5 rounded-xl bg-bv-card2 border border-bv-border hover:border-indigo-500 text-left transition">
+            <span class="px-2 py-0.5 rounded bg-indigo-500/20 text-indigo-400 font-mono text-xs font-bold">${escapeHTML(c.time)}</span>
+            <span class="text-xs font-semibold text-bv-text">${escapeHTML(c.label)}</span>
+          </button>
+        `).join('');
+      document.querySelectorAll('.ch-seek').forEach((b) => {
+        b.onclick = () => {
+          const [m, s] = b.dataset.t.split(':').map(Number);
+          seekCurrentPlayer((m || 0) * 60 + (s || 0));
+        };
+      });
+
+      renderDoubts();
+
+      // Decide Real <video> vs Interactive Demo Canvas Preview
+      const vid = document.getElementById('lecture-video');
+      const canvas = document.getElementById('demo-player-canvas');
+      let realSrc = lec.videoUrl || '';
+      if (!realSrc && lec.localBlobKey) {
+        const blob = await getBlob(lec.localBlobKey);
+        if (blob) realSrc = URL.createObjectURL(blob);
+      }
+
+      if (realSrc) {
+        canvas.classList.add('hidden');
+        vid.classList.remove('hidden');
+        vid.src = realSrc;
+        vid.currentTime = state.progress[lec.id]?.lastTime || 0;
+        vid.playbackRate = state.demoSpeed;
+        document.getElementById('btn-center-play').classList.remove('hidden');
+      } else {
+        vid.classList.add('hidden');
+        vid.src = '';
+        canvas.classList.remove('hidden');
+        state.demoTime = state.progress[lec.id]?.lastTime || 0;
+        state.demoPlaying = false;
+        drawDemoCanvas(lec);
+        document.getElementById('btn-center-play').classList.remove('hidden');
+      }
+
+      document.getElementById('ctrl-time-dur').textContent = fmtTime(lec.durationSec);
+      document.getElementById('ctrl-time-cur').textContent = fmtTime(state.progress[lec.id]?.lastTime || 0);
+      renderScrubMarkers(lec);
+      updateLiveMeterUI(lec);
+      lucide.createIcons();
+    }
+
+    function renderScrubMarkers(lec) {
+      const box = document.getElementById('scrub-markers');
+      const dur = lec.durationSec || 120;
+      box.innerHTML = (lec.chapters || []).map((c) => {
+        const [m, s] = c.time.split(':').map(Number);
+        const pct = Math.min(100, (((m || 0) * 60 + (s || 0)) / dur) * 100);
+        return `<div title="${escapeHTML(c.label)}" class="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-2 h-2 rounded-full bg-amber-400 ring-1 ring-black" style="left:${pct}%"></div>`;
+      }).join('');
+    }
+
+    function drawDemoCanvas(lec) {
+      const canvas = document.getElementById('demo-player-canvas');
+      const ctx = canvas.getContext('2d');
+      canvas.width = 960; canvas.height = 540;
+
+      // Dark classroom chalkboard background
+      const grad = ctx.createLinearGradient(0, 0, 960, 540);
+      grad.addColorStop(0, '#0f172a');
+      grad.addColorStop(1, '#1e1b4b');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 960, 540);
+
+      // Subtle animated grid
+      ctx.strokeStyle = 'rgba(99, 102, 241, 0.12)';
+      ctx.lineWidth = 1;
+      for (let x = 0; x < 960; x += 60) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, 540); ctx.stroke(); }
+      for (let y = 0; y < 540; y += 60) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(960, y); ctx.stroke(); }
+
+      // Active wave graphic
+      ctx.strokeStyle = state.demoPlaying ? '#fbbf24' : '#6366f1';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      for (let x = 80; x < 880; x += 8) {
+        const y = 340 + Math.sin(x * 0.02 + state.demoTime * 3) * 28;
+        if (x === 80) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+
+      // Badge & Title
+      ctx.fillStyle = 'rgba(99, 102, 241, 0.25)';
+      ctx.fillRect(60, 56, 260, 34);
+      ctx.fillStyle = '#c7d2fe';
+      ctx.font = 'bold 14px Inter, sans-serif';
+      ctx.fillText('DEMO CLASSROOM PREVIEW', 78, 78);
+
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = 'bold 34px Inter, sans-serif';
+      ctx.fillText(lec.title.slice(0, 44), 60, 160);
+
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '18px Inter, sans-serif';
+      ctx.fillText(`${lec.subject}  •  ${lec.chapter}  •  ${state.demoSpeed}x Speed`, 60, 200);
+
+      // Active Coin Indicator
+      ctx.fillStyle = state.demoPlaying ? '#34d399' : '#94a3b8';
+      ctx.font = 'bold 16px "JetBrains Mono", monospace';
+      ctx.fillText(state.demoPlaying ? '● ACTIVE WATCH TRACKING — EARNING COINS' : '❚❚ PAUSED — PRESS PLAY TO EARN COINS', 60, 460);
+    }
+
+    function toggleCurrentPlayer() {
+      const lec = state.lectures.find((l) => l.id === state.currentLectureId);
+      if (!lec) return;
+      const vid = document.getElementById('lecture-video');
+      if (!vid.classList.contains('hidden')) {
+        if (vid.paused) vid.play().catch(() => {}); else vid.pause();
+        return;
+      }
+      // Demo Canvas Player
+      state.demoPlaying = !state.demoPlaying;
+      document.getElementById('btn-center-play').classList.toggle('hidden', state.demoPlaying);
+      document.getElementById('ctrl-play-icon').setAttribute('data-lucide', state.demoPlaying ? 'pause' : 'play');
+      const badge = document.getElementById('meter-tracking-badge');
+      badge.textContent = state.demoPlaying ? 'Tracking Live' : 'Paused';
+      badge.className = state.demoPlaying
+        ? 'px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-emerald-500/20 text-emerald-400'
+        : 'px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-slate-500/20 text-bv-muted';
+      lucide.createIcons();
+
+      if (state.demoPlaying) {
+        state.demoLastFrame = performance.now();
+        const step = (now) => {
+          if (!state.demoPlaying) return;
+          const dtReal = Math.min(0.5, (now - state.demoLastFrame) / 1000);
+          state.demoLastFrame = now;
+          state.demoTime = Math.min(lec.durationSec, state.demoTime + dtReal * state.demoSpeed);
+          document.getElementById('ctrl-time-cur').textContent = fmtTime(state.demoTime);
+          document.getElementById('scrub-progress').style.width = `${(state.demoTime / lec.durationSec) * 100}%`;
+          drawDemoCanvas(lec);
+          processActiveWatchHeartbeat(lec, state.demoTime, dtReal, state.demoSpeed);
+          if (state.demoTime >= lec.durationSec) {
+            state.demoPlaying = false;
+            document.getElementById('btn-center-play').classList.remove('hidden');
+            return;
+          }
+          state.demoRaf = requestAnimationFrame(step);
+        };
+        state.demoRaf = requestAnimationFrame(step);
+      }
+    }
+
+    function seekCurrentPlayer(sec) {
+      const lec = state.lectures.find((l) => l.id === state.currentLectureId);
+      if (!lec) return;
+      const clamped = Math.max(0, Math.min(lec.durationSec, sec));
+      const vid = document.getElementById('lecture-video');
+      if (!vid.classList.contains('hidden')) vid.currentTime = clamped;
+      else {
+        state.demoTime = clamped;
+        document.getElementById('ctrl-time-cur').textContent = fmtTime(clamped);
+        document.getElementById('scrub-progress').style.width = `${(clamped / lec.durationSec) * 100}%`;
+        drawDemoCanvas(lec);
+      }
+    }
+
+    function renderDoubts() {
+      const list = state.doubts.filter((d) => d.lectureId === state.currentLectureId);
+      document.getElementById('doubts-list').innerHTML = list.length === 0
+        ? `<p class="text-xs text-bv-muted">No doubts posted yet.</p>`
+        : list.map((d) => `<div class="p-3 rounded-xl bg-bv-card2 border border-bv-border text-xs"><strong class="text-bv-text">${escapeHTML(d.author)}:</strong> <span class="text-bv-muted">${escapeHTML(d.text)}</span></div>`).join('');
+    }
+
+    // =========================================================================
+    // 4. COINS & REWARDS HUB RENDERER
+    // =========================================================================
+    function getRank(xp) {
+      let cur = RANKS[0], next = RANKS[1] || null;
+      for (let i = 0; i < RANKS.length; i++) {
+        if (xp >= RANKS[i].min) { cur = RANKS[i]; next = RANKS[i + 1] || null; }
+      }
+      return { cur, next };
+    }
+
+    function renderCoinsHub() {
+      renderHeaderPills();
+      document.getElementById('hub-spendable').textContent = state.wallet.spendableCoins;
+      document.getElementById('hub-lifetime').textContent = state.wallet.lifetimeCoins;
+      document.getElementById('hub-streak').textContent = state.wallet.currentStreak;
+      document.getElementById('hub-longest-streak').textContent = state.wallet.longestStreak;
+      document.getElementById('hub-hours').textContent = `${(state.wallet.totalWatchedSec / 3600).toFixed(1)}h`;
+      const completedCount = state.lectures.filter((l) => state.progress[l.id]?.completed).length;
+      document.getElementById('hub-completed').textContent = completedCount;
+
+      // Rank Progress
+      const { cur, next } = getRank(state.wallet.lifetimeCoins);
+      document.getElementById('hub-rank-badge').textContent = `${cur.emoji} ${cur.name}`;
+      if (next) {
+        const pct = Math.min(100, ((state.wallet.lifetimeCoins - cur.min) / (next.min - cur.min)) * 100);
+        document.getElementById('hub-next-rank').textContent = `${next.emoji} ${next.name}`;
+        document.getElementById('hub-rank-xp-text').textContent = `${state.wallet.lifetimeCoins} / ${next.min} XP`;
+        document.getElementById('hub-rank-bar').style.width = `${pct}%`;
+      } else {
+        document.getElementById('hub-next-rank').textContent = 'Max Rank!';
+        document.getElementById('hub-rank-xp-text').textContent = `${state.wallet.lifetimeCoins} XP`;
+        document.getElementById('hub-rank-bar').style.width = '100%';
+      }
+
+      // Daily Goal
+      const gMin = state.settings.dailyGoalMin || 15;
+      const curMin = Math.floor(state.wallet.todayWatchedSec / 60);
+      document.getElementById('hub-goal-badge').textContent = `${curMin}m / ${gMin}m`;
+      document.getElementById('hub-goal-bar').style.width = `${Math.min(100, (state.wallet.todayWatchedSec / (gMin * 60)) * 100)}%`;
+
+      // 7-Day Streak Calendar
+      const cal = document.getElementById('streak-calendar');
+      const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+      cal.innerHTML = Array.from({ length: 7 }, (_, i) => {
+        const d = new Date(Date.now() - (6 - i) * 86400000);
+        const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        const active = (state.wallet.activeDays || []).includes(key);
+        return `
+          <div class="p-2 rounded-xl border ${active ? 'bg-orange-500/20 border-orange-400/50 text-orange-300' : 'bg-bv-card2 border-bv-border text-bv-muted'}">
+            <div class="text-[10px] font-mono">${days[d.getDay()]}</div>
+            <div class="text-base mt-0.5">${active ? '🔥' : '•'}</div>
+          </div>
+        `;
+      }).join('');
+
+      // Rewards Store
+      document.getElementById('rewards-store-grid').innerHTML = state.rewards.map((r) => {
+        const canAfford = state.wallet.spendableCoins >= r.cost;
+        return `
+          <div class="bg-bv-card border border-bv-border rounded-2xl p-4 flex flex-col justify-between gap-3">
+            <div class="space-y-2">
+              <div class="text-2xl">${escapeHTML(r.emoji || '🎁')}</div>
+              <div class="text-sm font-bold text-bv-text">${escapeHTML(r.title)}</div>
+              <p class="text-xs text-bv-muted leading-relaxed">${escapeHTML(r.desc || '')}</p>
+            </div>
+            <div class="flex items-center justify-between pt-2 border-t border-bv-border">
+              <span class="font-mono text-xs font-bold text-amber-400">${r.cost} 🪙</span>
+              <button data-rid="${r.id}" class="redeem-open-btn px-3 py-1.5 rounded-lg text-xs font-bold transition ${canAfford ? 'bg-amber-400 hover:bg-amber-300 text-slate-950' : 'bg-bv-card2 text-bv-muted cursor-not-allowed'}" ${canAfford ? '' : 'disabled'}>
+                Redeem
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+      document.querySelectorAll('.redeem-open-btn').forEach((b) => {
+        b.onclick = () => {
+          const r = state.rewards.find((x) => x.id === b.dataset.rid);
+          if (!r) return;
+          state.selectedReward = r;
+          document.getElementById('redeem-modal-emoji').textContent = r.emoji || '🎁';
+          document.getElementById('redeem-modal-title').textContent = r.title;
+          document.getElementById('redeem-modal-cost').textContent = `${r.cost} 🪙`;
+          document.getElementById('redeem-modal-desc').textContent = r.desc || '';
+          document.getElementById('redeem-note-input').value = '';
+          document.getElementById('modal-redeem').classList.remove('hidden');
+          document.getElementById('modal-redeem').classList.add('flex');
+        };
+      });
+
+      // My Redemptions
+      const mr = document.getElementById('my-redemptions-list');
+      mr.innerHTML = state.redemptions.length === 0
+        ? `<p class="text-bv-muted">No redemptions yet.</p>`
+        : state.redemptions.map((rd) => {
+          const badge = rd.status === 'fulfilled' ? 'bg-emerald-500/15 text-emerald-400' : rd.status === 'refunded' ? 'bg-rose-500/15 text-rose-400' : 'bg-amber-500/15 text-amber-400';
+          return `<div class="flex items-center justify-between p-2.5 rounded-xl bg-bv-card2 border border-bv-border">
+            <div><strong class="text-bv-text">${escapeHTML(rd.title)}</strong> ${rd.note ? `<span class="text-bv-muted">— "${escapeHTML(rd.note)}"</span>` : ''}</div>
+            <span class="px-2 py-0.5 rounded-full font-mono text-[10px] font-bold uppercase ${badge}">${rd.status}</span>
+          </div>`;
+        }).join('');
+
+      // Badges Grid
+      const ctxStats = { wallet: state.wallet, completedCount, redemptions: state.redemptions };
+      document.getElementById('badges-grid').innerHTML = BADGES.map((b) => {
+        const unlocked = b.check(ctxStats);
+        return `
+          <div class="p-4 rounded-2xl border transition ${unlocked ? 'bg-amber-500/10 border-amber-400/40' : 'bg-bv-card border-bv-border opacity-55'}">
+            <div class="text-2xl mb-1.5 ${unlocked ? '' : 'grayscale'}">${b.emoji}</div>
+            <div class="text-xs font-bold text-bv-text">${b.name}</div>
+            <div class="text-[11px] text-bv-muted mt-0.5">${b.desc}</div>
+          </div>
+        `;
+      }).join('');
+
+      // Leaderboard
+      const lbCard = document.getElementById('leaderboard-card');
+      lbCard.classList.toggle('hidden', !state.settings.leaderboardEnabled);
+      if (state.settings.leaderboardEnabled) {
+        const board = [
+          { name: state.user?.displayName || 'You', xp: state.wallet.lifetimeCoins, streak: state.wallet.currentStreak },
+          { name: 'Aarav (Demo)', xp: 640, streak: 5 },
+          { name: 'Diya (Demo)', xp: 410, streak: 3 }
+        ].sort((a, b) => b.xp - a.xp);
+        const medals = ['🥇', '🥈', '🥉'];
+        document.getElementById('leaderboard-list').innerHTML = board.map((u, i) => `
+          <div class="flex items-center justify-between p-2.5 rounded-xl bg-bv-card2 border border-bv-border text-xs">
+            <div class="flex items-center gap-2 font-bold text-bv-text"><span>${medals[i] || i + 1}</span><span>${escapeHTML(u.name)}</span></div>
+            <div class="font-mono text-amber-400">${u.xp} 🪙 <span class="text-orange-400 ml-1">🔥${u.streak}d</span></div>
+          </div>
+        `).join('');
+      }
+
+      // Coin Ledger
+      renderLedger();
+    }
+
+    function renderLedger() {
+      const f = state.ledgerFilter;
+      const list = state.transactions.filter((t) => f === 'all' ? true : f === 'earned' ? t.amount > 0 && t.type === 'earned' : f === 'bonus' ? t.type === 'bonus' : t.amount < 0);
+      document.getElementById('ledger-list').innerHTML = list.length === 0
+        ? `<p class="text-xs text-bv-muted">No transactions in this filter.</p>`
+        : list.slice(0, 40).map((t) => `
+          <div class="flex items-center justify-between p-2.5 rounded-xl bg-bv-card2 border border-bv-border text-xs">
+            <div>
+              <div class="font-bold text-bv-text">${escapeHTML(t.reason)}</div>
+              <div class="text-[10px] text-bv-muted">${escapeHTML(t.title)} • ${new Date(t.createdAt).toLocaleString()}</div>
+            </div>
+            <span class="font-mono font-bold ${t.amount >= 0 ? 'text-emerald-400' : 'text-rose-400'}">${t.amount >= 0 ? '+' : ''}${t.amount} 🪙</span>
+          </div>
+        `).join('');
+    }
+
+    // =========================================================================
+    // 5. ADMIN STUDIO RENDERER
+    // =========================================================================
+    function renderAdminStudio() {
+      document.getElementById('admin-pending-count').textContent = state.redemptions.filter((r) => r.status === 'pending').length;
+
+      // Lectures list
+      document.getElementById('admin-lectures-list').innerHTML = state.lectures.map((l) => `
+        <div class="flex items-center justify-between p-2.5 rounded-xl bg-bv-card2 border border-bv-border text-xs">
+          <div class="min-w-0 pr-2">
+            <div class="font-bold text-bv-text truncate">${escapeHTML(l.title)}</div>
+            <div class="text-[10px] text-bv-muted">${escapeHTML(l.subject)} • ${escapeHTML(l.chapter)} • ${fmtTime(l.durationSec)}</div>
+          </div>
+          <button data-del-lid="${l.id}" class="del-lec-btn px-2.5 py-1 rounded-lg bg-rose-500/15 text-rose-400 font-bold hover:bg-rose-500/25 shrink-0">Delete</button>
+        </div>
+      `).join('');
+      document.querySelectorAll('.del-lec-btn').forEach((b) => {
+        b.onclick = () => {
+          state.lectures = state.lectures.filter((l) => l.id !== b.dataset.delLid);
+          saveLocalState(); renderAdminStudio(); toast('Lecture removed.', 'info');
+        };
+      });
+
+      // Fill Coin Settings form
+      document.getElementById('cfg-coins-enabled').checked = state.settings.coinsEnabled;
+      document.getElementById('cfg-leaderboard').checked = state.settings.leaderboardEnabled;
+      document.getElementById('cfg-rewatch').checked = state.settings.allowRewatchCoins;
+      document.getElementById('cfg-doubts').checked = state.settings.doubtsEnabled;
+      document.getElementById('cfg-coins-per-min').value = state.settings.coinsPerMin;
+      document.getElementById('cfg-lecture-bonus').value = state.settings.lectureBonus;
+      document.getElementById('cfg-chapter-bonus').value = state.settings.chapterBonus;
+      document.getElementById('cfg-daily-goal-min').value = state.settings.dailyGoalMin;
+      document.getElementById('cfg-daily-goal-bonus').value = state.settings.dailyGoalBonus;
+      document.getElementById('cfg-streak-min-min').value = state.settings.streakMinMin;
+      document.getElementById('cfg-streak-base').value = state.settings.streakBaseBonus;
+      document.getElementById('cfg-streak-inc').value = state.settings.streakIncrement;
+
+      // Admin Rewards list
+      document.getElementById('admin-rewards-list').innerHTML = state.rewards.map((r) => `
+        <div class="flex items-center justify-between p-2 rounded-lg bg-bv-card2 border border-bv-border text-xs">
+          <span>${escapeHTML(r.emoji)} <strong>${escapeHTML(r.title)}</strong> <span class="font-mono text-amber-400">(${r.cost} 🪙)</span></span>
+          <button data-del-rid="${r.id}" class="del-rew-btn text-rose-400 font-bold">✕</button>
+        </div>
+      `).join('');
+      document.querySelectorAll('.del-rew-btn').forEach((b) => {
+        b.onclick = () => { state.rewards = state.rewards.filter((r) => r.id !== b.dataset.delRid); saveLocalState(); renderAdminStudio(); };
+      });
+
+      // Redemptions Queue
+      const q = document.getElementById('admin-redemptions-list');
+      q.innerHTML = state.redemptions.length === 0
+        ? `<p class="text-xs text-bv-muted">No redemption requests yet.</p>`
+        : state.redemptions.map((rd) => `
+          <div class="flex flex-wrap items-center justify-between gap-3 p-3 rounded-xl bg-bv-card2 border border-bv-border text-xs">
+            <div>
+              <div class="font-bold text-bv-text">${escapeHTML(rd.userName)} redeemed "${escapeHTML(rd.title)}" (${rd.cost} 🪙)</div>
+              ${rd.note ? `<div class="text-bv-muted mt-0.5">Note: "${escapeHTML(rd.note)}"</div>` : ''}
+            </div>
+            <div class="flex items-center gap-2">
+              ${rd.status === 'pending' ? `
+                <button data-fulfill="${rd.id}" class="fulfill-btn px-3 py-1.5 rounded-lg bg-emerald-500 text-slate-950 font-bold">Mark Fulfilled</button>
+                <button data-refund="${rd.id}" class="refund-btn px-3 py-1.5 rounded-lg bg-rose-500/20 text-rose-300 border border-rose-500/30 font-bold">Cancel & Refund</button>
+              ` : `<span class="px-2.5 py-1 rounded-full font-mono text-[10px] font-bold uppercase bg-bv-card border border-bv-border text-bv-muted">${rd.status}</span>`}
+            </div>
+          </div>
+        `).join('');
+      document.querySelectorAll('.fulfill-btn').forEach((b) => {
+        b.onclick = () => {
+          const rd = state.redemptions.find((x) => x.id === b.dataset.fulfill);
+          if (rd) { rd.status = 'fulfilled'; saveLocalState(); renderAdminStudio(); toast('Marked as fulfilled!', 'success'); }
+        };
+      });
+      document.querySelectorAll('.refund-btn').forEach((b) => {
+        b.onclick = () => {
+          const rd = state.redemptions.find((x) => x.id === b.dataset.refund);
+          if (rd) {
+            rd.status = 'refunded';
+            awardCoins(rd.cost, 'Redemption Refund', rd.title, 'refund');
+            saveLocalState(); renderAdminStudio(); toast(`Refunded ${rd.cost} coins!`, 'gold');
+          }
+        };
+      });
+    }
+
+    // =========================================================================
+    // 6. EVENT WIRING
+    // =========================================================================
+    function enterApp(user, isOwner) {
+      state.user = user;
+      state.isOwner = isOwner;
+      loadLocalState();
+      document.getElementById('screen-auth').classList.add('hidden');
+      document.getElementById('screen-app').classList.remove('hidden');
+      switchNav('classroom');
+    }
+
+    document.getElementById('btn-demo-mode').onclick = () => {
+      enterApp({ uid: 'demo_owner', displayName: 'Alex (Demo)', email: OWNER_EMAIL }, true);
+      toast('Demo Mode active! Open any lecture & press Play to earn coins.', 'gold');
+    };
+
+    document.getElementById('btn-google-signin').onclick = async () => {
+      if (!auth) { toast('Add Firebase config at top of script or use Demo Mode!', 'info'); return; }
+      try {
+        const res = await signInWithPopup(auth, new GoogleAuthProvider());
+        const isOwn = (res.user.email || '').toLowerCase() === OWNER_EMAIL.toLowerCase();
+        enterApp(res.user, isOwn);
+      } catch (e) { toast(e.message || 'Sign-in cancelled.', 'error'); }
+    };
+
+    document.getElementById('btn-signout').onclick = async () => {
+      stopActivePlayers();
+      if (auth) await signOut(auth).catch(() => {});
+      document.getElementById('screen-app').classList.add('hidden');
+      document.getElementById('screen-auth').classList.remove('hidden');
+    };
+
+    // Nav & Pills
+    document.querySelectorAll('.nav-tab, .mob-nav-btn').forEach((b) => { b.onclick = () => switchNav(b.dataset.nav); });
+    document.getElementById('nav-brand-btn').onclick = () => switchNav('classroom');
+    document.getElementById('header-coin-pill').onclick = () => switchNav('coins');
+    document.getElementById('header-streak-pill').onclick = () => switchNav('coins');
+    document.getElementById('btn-back-classroom').onclick = () => switchNav('classroom');
+    document.getElementById('classroom-search').oninput = renderClassroom;
+
+    // Theme & Preview Toggle
+    document.getElementById('btn-theme-toggle').onclick = () => {
+      document.documentElement.classList.toggle('dark');
+      const isDark = document.documentElement.classList.contains('dark');
+      document.getElementById('theme-icon').setAttribute('data-lucide', isDark ? 'sun' : 'moon');
+      lucide.createIcons();
+    };
+    document.getElementById('btn-preview-friend').onclick = () => {
+      state.previewAsFriend = !state.previewAsFriend;
+      renderHeaderPills();
+      if (state.previewAsFriend && state.activeNav === 'admin') switchNav('classroom');
+      toast(state.previewAsFriend ? 'Previewing as watch-only Friend.' : 'Returned to Owner mode.', 'info');
+    };
+
+    // Player Controls
+    document.getElementById('btn-center-play').onclick = toggleCurrentPlayer;
+    document.getElementById('ctrl-play').onclick = toggleCurrentPlayer;
+    document.getElementById('demo-player-canvas').onclick = toggleCurrentPlayer;
+    document.getElementById('ctrl-back10').onclick = () => seekCurrentPlayer((document.getElementById('lecture-video').classList.contains('hidden') ? state.demoTime : document.getElementById('lecture-video').currentTime) - 10);
+    document.getElementById('ctrl-fwd10').onclick = () => seekCurrentPlayer((document.getElementById('lecture-video').classList.contains('hidden') ? state.demoTime : document.getElementById('lecture-video').currentTime) + 10);
+    const speeds = [0.5, 0.75, 1, 1.25, 1.5, 2]; let sIdx = 2;
+    document.getElementById('ctrl-speed').onclick = (e) => {
+      sIdx = (sIdx + 1) % speeds.length;
+      state.demoSpeed = speeds[sIdx];
+      document.getElementById('lecture-video').playbackRate = state.demoSpeed;
+      e.currentTarget.textContent = `${state.demoSpeed}x`;
+    };
+    document.getElementById('btn-sound-toggle').onclick = () => {
+      state.soundOn = !state.soundOn;
+      document.getElementById('sound-label').textContent = state.soundOn ? 'Chime: ON' : 'Chime: OFF';
+    };
+    document.getElementById('btn-theater-toggle').onclick = () => document.body.classList.toggle('theater-active');
+    document.getElementById('ctrl-fullscreen').onclick = () => {
+      const sh = document.getElementById('player-shell');
+      if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); else sh.requestFullscreen?.().catch(() => {});
+    };
+    document.getElementById('scrub-wrapper').onclick = (e) => {
+      const lec = state.lectures.find((l) => l.id === state.currentLectureId);
+      if (!lec) return;
+      const r = e.currentTarget.getBoundingClientRect();
+      seekCurrentPlayer(Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * lec.durationSec);
+    };
+
+    // Real <video> heartbeat
+    const realVid = document.getElementById('lecture-video');
+    realVid.onplay = () => {
+      document.getElementById('btn-center-play').classList.add('hidden');
+      document.getElementById('ctrl-play-icon').setAttribute('data-lucide', 'pause');
+      document.getElementById('meter-tracking-badge').textContent = 'Tracking Live';
+      state.lastTickMs = performance.now();
+      lucide.createIcons();
+    };
+    realVid.onpause = () => {
+      document.getElementById('btn-center-play').classList.remove('hidden');
+      document.getElementById('ctrl-play-icon').setAttribute('data-lucide', 'play');
+      document.getElementById('meter-tracking-badge').textContent = 'Paused';
+      lucide.createIcons();
+    };
+    realVid.ontimeupdate = () => {
+      const lec = state.lectures.find((l) => l.id === state.currentLectureId);
+      if (!lec) return;
+      const dur = realVid.duration || lec.durationSec || 1;
+      document.getElementById('ctrl-time-cur').textContent = fmtTime(realVid.currentTime);
+      document.getElementById('ctrl-time-dur').textContent = fmtTime(dur);
+      document.getElementById('scrub-progress').style.width = `${(realVid.currentTime / dur) * 100}%`;
+      if (!realVid.paused) {
+        const now = performance.now();
+        const dt = Math.min(2, (now - (state.lastTickMs || now)) / 1000);
+        state.lastTickMs = now;
+        processActiveWatchHeartbeat({ ...lec, durationSec: dur }, realVid.currentTime, dt, realVid.playbackRate);
+      }
+    };
+
+    // Watch room tabs & Doubts
+    document.querySelectorAll('.wtab-btn').forEach((b) => {
+      b.onclick = () => {
+        const t = b.dataset.wtab;
+        document.querySelectorAll('.wtab-btn').forEach((x) => {
+          x.className = x.dataset.wtab === t ? 'wtab-btn px-3.5 py-1.5 rounded-lg text-xs font-bold bg-indigo-600 text-white' : 'wtab-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold text-bv-muted hover:text-bv-text';
+        });
+        ['notes', 'chapters', 'doubts'].forEach((p) => document.getElementById(`wpanel-${p}`).classList.toggle('hidden', p !== t));
+      };
+    });
+    document.getElementById('form-doubt').onsubmit = (e) => {
+      e.preventDefault();
+      const text = document.getElementById('doubt-input').value.trim();
+      if (!text) return;
+      state.doubts.push({ lectureId: state.currentLectureId, author: state.user?.displayName || 'Friend', text, createdAt: Date.now() });
+      document.getElementById('doubt-input').value = '';
+      saveLocalState(); renderDoubts();
+    };
+
+    // Redeem Modal
+    document.getElementById('btn-redeem-cancel').onclick = () => {
+      document.getElementById('modal-redeem').classList.add('hidden');
+      document.getElementById('modal-redeem').classList.remove('flex');
+    };
+    document.getElementById('btn-redeem-confirm').onclick = () => {
+      const r = state.selectedReward;
+      if (!r || state.wallet.spendableCoins < r.cost) return;
+      const note = document.getElementById('redeem-note-input').value.trim();
+      awardCoins(-r.cost, 'Redeemed Reward', r.title, 'redeemed');
+      state.redemptions.unshift({
+        id: `rd_${Date.now()}`, title: r.title, cost: r.cost, note,
+        userName: state.user?.displayName || 'Friend', status: 'pending', createdAt: Date.now()
+      });
+      saveLocalState();
+      document.getElementById('modal-redeem').classList.add('hidden');
+      document.getElementById('modal-redeem').classList.remove('flex');
+      launchGoldConfetti();
+      toast(`Redeemed "${r.title}"! Pending Owner fulfillment.`, 'gold');
+      renderCoinsHub();
+    };
+
+    // Ledger Filters
+    document.querySelectorAll('.ledger-filter').forEach((b) => {
+      b.onclick = () => {
+        state.ledgerFilter = b.dataset.lfilter;
+        document.querySelectorAll('.ledger-filter').forEach((x) => {
+          x.className = x.dataset.lfilter === state.ledgerFilter ? 'ledger-filter px-2.5 py-1 rounded-lg text-[11px] font-bold bg-indigo-600 text-white' : 'ledger-filter px-2.5 py-1 rounded-lg text-[11px] font-semibold text-bv-muted';
+        });
+        renderLedger();
+      };
+    });
+
+    // Admin Sub-tabs & Forms
+    document.querySelectorAll('.atab-btn').forEach((b) => {
+      b.onclick = () => {
+        const t = b.dataset.atab;
+        document.querySelectorAll('.atab-btn').forEach((x) => {
+          x.className = x.dataset.atab === t ? 'atab-btn shrink-0 px-4 py-2 rounded-xl text-xs font-bold bg-indigo-600 text-white' : 'atab-btn shrink-0 px-4 py-2 rounded-xl text-xs font-semibold text-bv-muted hover:text-bv-text';
+        });
+        ['content', 'coins', 'redemptions', 'branding'].forEach((p) => document.getElementById(`apanel-${p}`).classList.toggle('hidden', p !== t));
+      };
+    });
+
+    document.getElementById('form-add-lecture').onsubmit = async (e) => {
+      e.preventDefault();
+      const file = document.getElementById('adm-lec-file').files[0];
+      let localBlobKey = '';
+      if (file) {
+        localBlobKey = `lec_blob_${Date.now()}`;
+        await saveBlob(localBlobKey, file);
+      }
+      state.lectures.push({
+        id: `lec_${Date.now()}`,
+        subject: document.getElementById('adm-lec-subject').value.trim(),
+        chapter: document.getElementById('adm-lec-chapter').value.trim(),
+        title: document.getElementById('adm-lec-title').value.trim(),
+        durationSec: Number(document.getElementById('adm-lec-dur').value) || 120,
+        notes: document.getElementById('adm-lec-notes').value.trim(),
+        localBlobKey,
+        chapters: [{ time: '00:00', label: 'Start' }]
+      });
+      e.target.reset();
+      saveLocalState(); renderAdminStudio(); toast('Lecture published!', 'success');
+    };
+
+    document.getElementById('form-coin-settings').onsubmit = (e) => {
+      e.preventDefault();
+      state.settings = {
+        coinsEnabled: document.getElementById('cfg-coins-enabled').checked,
+        leaderboardEnabled: document.getElementById('cfg-leaderboard').checked,
+        allowRewatchCoins: document.getElementById('cfg-rewatch').checked,
+        doubtsEnabled: document.getElementById('cfg-doubts').checked,
+        coinsPerMin: Number(document.getElementById('cfg-coins-per-min').value) || 5,
+        lectureBonus: Number(document.getElementById('cfg-lecture-bonus').value) || 50,
+        chapterBonus: Number(document.getElementById('cfg-chapter-bonus').value) || 150,
+        dailyGoalMin: Number(document.getElementById('cfg-daily-goal-min').value) || 15,
+        dailyGoalBonus: Number(document.getElementById('cfg-daily-goal-bonus').value) || 40,
+        streakMinMin: Number(document.getElementById('cfg-streak-min-min').value) || 1,
+        streakBaseBonus: Number(document.getElementById('cfg-streak-base').value) || 20,
+        streakIncrement: Number(document.getElementById('cfg-streak-inc').value) || 10,
+      };
+      saveLocalState(); renderHeaderPills(); toast('Coin economy settings saved!', 'success');
+    };
+
+    document.getElementById('form-manual-grant').onsubmit = (e) => {
+      e.preventDefault();
+      const amt = Number(document.getElementById('grant-amount').value);
+      const reason = document.getElementById('grant-reason').value.trim();
+      if (!amt || !reason) return;
+      awardCoins(amt, `Admin: ${reason}`, 'Manual Adjustment', amt >= 0 ? 'bonus' : 'redeemed');
+      e.target.reset();
+      toast(`Applied ${amt >= 0 ? '+' : ''}${amt} 🪙 adjustment!`, 'gold');
+    };
+
+    document.getElementById('form-add-reward').onsubmit = (e) => {
+      e.preventDefault();
+      state.rewards.push({
+        id: `rew_${Date.now()}`,
+        emoji: document.getElementById('rew-emoji').value.trim() || '🎁',
+        title: document.getElementById('rew-title').value.trim(),
+        cost: Number(document.getElementById('rew-cost').value) || 100,
+        desc: document.getElementById('rew-desc').value.trim()
+      });
+      e.target.reset();
+      saveLocalState(); renderAdminStudio(); toast('Reward added to store!', 'success');
+    };
+
+    document.getElementById('btn-copy-rules').onclick = () => {
+      const ta = document.createElement('textarea');
+      ta.value = document.getElementById('rules-code-block').textContent;
+      ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy'); toast('Security rules copied!', 'success'); } catch { toast('Copy failed.', 'error'); }
+      ta.remove();
+    };
+
+    lucide.createIcons();
+    if (auth) {
+      onAuthStateChanged(auth, (u) => {
+        if (u) enterApp(u, (u.email || '').toLowerCase() === OWNER_EMAIL.toLowerCase());
+      });
+    }
+  </script>
+</body>
+</html>
